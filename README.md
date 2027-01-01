@@ -4,7 +4,7 @@
 
 ![Ambrosia seen from the front, at an angle (render)](docs/images/ambrosia-front.jpg)
 
-*A computer render, with the panel as it was in version 0.9. The new one is shown below. No hardware has been built yet.*
+*The pictures of the case are computer renders. No hardware has been built yet.*
 
 ## Download version 0.12
 
@@ -55,6 +55,8 @@ Ambrosia is a bigger relative of the Ambika. Every knob on the panel works in th
 - **Modulation:** three envelopes per voice (ADSR, Stages type or Tides type), two Tides-type modulators, four LFOs for each part, and a matrix with 32 free slots per part. Press SOURCE in a section, and its depth knobs choose what moves them
 - **Sequencer in every part:** up to 64 steps, the Grids drum map, Marbles-type random and an arpeggiator, all at once. Each step can have its own value for almost any knob (parameter locks)
 - **Effects:** Beads-type granular effects, and a 4-band EQ for the voices and for the final mix
+
+![The front panel, straight on (render)](docs/images/ambrosia-front-straight.jpg)
 
 The hardware is designed for a 19" 4U case. On the rear are 16 assignable CV inputs, all read at 48 kHz, so they can do FM and AM at audio rate. It is also designed to be upgradeable to 32 voices with a second unit. That part is a plan for now.
 
