@@ -80,7 +80,7 @@ class Voice {
  private:
   void Envelopes(const float* p, bool rising);
   void Modulators(const float* p, const Shared& s, bool rising);
-  void Matrix(const float* slots);
+  void Matrix(const float* target);
   void Oscillator(int o, const float* p, const Shared& s, float* x);
   void Modulate(const float* p, const Shared& s, float x[2][kBlock]);
   void Equalize(const float* gain, const float* bands, float* x);

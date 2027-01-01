@@ -7,7 +7,7 @@ namespace xxl {
 
 const ParamInfo kParams[NUM_PARAMS] = {
 #define X(id, name, label, lo, hi, def, kind) { #id, name, label, lo, hi, def, kind },
-  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X)
+  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X)
 #undef X
 };
 
@@ -101,9 +101,14 @@ static const char* const kBranch[] = { "REST", "OCT UP", "OCT DOWN", "FIFTH UP",
 static const char* const kNoteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 bool IsPartParam(int p) { return p < FX_DENSITY || (p >= VOICE_MODE && p <= VOICE_WHEEL) || p >= PART_LEVEL; }
+// What later versions added, each block with a set for every part.
+struct Block { int first, size; };
+static const Block kLate[] = { { SLOT1_SRC, kMatrixSize }, { VEQ_LOW_F, kVoiceEqSize }, { SLOT9_SRC, kMoreSize } };
 int HostIndex(int part, int p) {
-  if (p >= VEQ_LOW_F) return kNumHost - kNumParts * kVoiceEqSize + (part > 0 ? part : 0) * kVoiceEqSize + p - VEQ_LOW_F;
-  if (p >= kNumMain) return kNumMain + (kNumParts - 1) * kPartSize + (part > 0 ? part : 0) * kMatrixSize + p - kNumMain;
+  if (p >= kNumMain) {
+    int at = kNumMain + (kNumParts - 1) * kPartSize;
+    for (const Block& b : kLate) { if (p < b.first + b.size) return at + (part > 0 ? part : 0) * b.size + p - b.first; at += kNumParts * b.size; }
+  }
   if (part <= 0 || !IsPartParam(p)) return p;
   const int at = p < FX_DENSITY ? p : p <= VOICE_WHEEL ? p - VOICE_MODE + FX_DENSITY
                : p - PART_LEVEL + FX_DENSITY + kNumOld - VOICE_MODE;
@@ -111,10 +116,11 @@ int HostIndex(int part, int p) {
 }
 void FromHost(int i, int* part, int* p) {
   if (i < kNumMain) { *part = 0; *p = i; return; }
-  const int eq = i - (kNumHost - kNumParts * kVoiceEqSize);
-  if (eq >= 0) { *part = eq / kVoiceEqSize; *p = VEQ_LOW_F + eq % kVoiceEqSize; return; }
   i -= kNumMain;
-  if (i >= (kNumParts - 1) * kPartSize) { i -= (kNumParts - 1) * kPartSize; *part = i / kMatrixSize; *p = kNumMain + i % kMatrixSize; return; }
+  if (i >= (kNumParts - 1) * kPartSize) {
+    i -= (kNumParts - 1) * kPartSize;
+    for (const Block& b : kLate) { if (i < kNumParts * b.size) { *part = i / b.size; *p = b.first + i % b.size; return; } i -= kNumParts * b.size; }
+  }
   *part = 1 + i / kPartSize;
   const int at = i % kPartSize, voice = kNumOld - VOICE_MODE;
   *p = at < FX_DENSITY ? at : at < FX_DENSITY + voice ? at - FX_DENSITY + VOICE_MODE : at - FX_DENSITY - voice + PART_LEVEL;

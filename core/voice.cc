@@ -329,9 +329,9 @@ void Voice::Equalize(const float* gain, const float* bands, float* x) {
 
 // The matrix moves the knobs of this voice: several slots may move the same one, and it stops at the end of its range.
 // The envelopes and oscillators are those of the block before, a quarter of a millisecond old.
-void Voice::Matrix(const float* slots) {
+void Voice::Matrix(const float* target) {
   for (int i = 0; i < kNumSlots; ++i) {
-    const float* s = slots + i * kSlotStride;
+    const float* s = target + SlotParam(i);
     const int from = int(s[0]), to = int(s[1]);
     if (from <= SRC_OFF || from >= NUM_SOURCES || to <= 0 || to >= kNumDestinations) { depth_[i] = 0; continue; }
     depth_[i] += (first_ ? 1.0f : .02f) * (s[2] - depth_[i]);
@@ -340,7 +340,7 @@ void Voice::Matrix(const float* slots) {
     smooth_[d.param] += d.amount * (d.amount > 1 ? fabsf(depth_[i]) : 1.0f) * depth_[i] * source_[from];
   }
   for (int i = 0; i < kNumSlots; ++i) {
-    const int to = int(slots[i * kSlotStride + 1]);
+    const int to = int(target[SlotParam(i) + 1]);
     if (to <= 0 || to >= kNumDestinations || kDestinations[to].amount > 1) continue;
     const int p = kDestinations[to].param;
     smooth_[p] = Clamp(smooth_[p], kParams[p].min, kParams[p].max);
@@ -363,7 +363,7 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   // The moved knobs go back at the end, so that smoothing starts from the real ones.
   float knob[kNumSlots]; int moved[kNumSlots], num_moved = 0;
   for (int i = 0; i < kNumSlots; ++i) {
-    const int to = int(target[SLOT1_DST + i * kSlotStride]);
+    const int to = int(target[SlotParam(i) + 1]);
     if (to > 0 && to < kNumDestinations) { moved[num_moved] = kDestinations[to].param; knob[num_moved] = smooth_[moved[num_moved]]; ++num_moved; }
   }
   source_[SRC_VELOCITY] = velocity_;
@@ -371,7 +371,7 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   source_[SRC_PRESSURE] = s.pressure;
   source_[SRC_RANDOM] = random_;
   if (first_) source_[SRC_KEY] = (note_ - 60.0f) / 60.0f;
-  Matrix(target + SLOT1_SRC);
+  Matrix(target);
   const float glide = p[VOICE_GLIDE];
   note_ += (glide < .005f ? 1.0f : 1.0f - expf(-3.0f / (2.0f * glide * glide * kControlRate))) * (target_ - note_);
   source_[SRC_KEY] = (note_ - 60.0f) / 60.0f;

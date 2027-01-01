@@ -483,7 +483,8 @@ class XxlUi : public UI {
   }
   // The ranges of the matrix leave room for later. Only what exists can be chosen.
   static float Top(int p) {
-    if (p >= SLOT1_SRC && p < VEQ_LOW_F) { const int k = (p - SLOT1_SRC) % kSlotStride; if (k == 0) return NUM_SOURCES - 1; if (k == 1) return float(kNumDestinations - 1); }
+    if (p >= 0 && kParams[p].kind == K_SLOTSRC) return NUM_SOURCES - 1;
+    if (p >= 0 && kParams[p].kind == K_DEST) return float(kNumDestinations - 1);
     return kParams[p].max;
   }
   // Name and value. The envelope controls mean different things in the three types.
@@ -585,7 +586,7 @@ class XxlUi : public UI {
   }
   int MatrixKnob(int k) const {
     if (k == 0) return ROW;
-    if (row_ >= 100) return SLOT1_SRC + (row_ - 100) * kSlotStride + k - 1;
+    if (row_ >= 100) return SlotParam(row_ - 100) + k - 1;
     const Cable& c = kCables[row_];
     return k == 1 ? c.source : k == 2 ? int(FIXED) : c.depth;
   }
@@ -619,7 +620,7 @@ class XxlUi : public UI {
       const bool chosen = i == at;
       if (chosen) Box(x0, line, x1 - x0, kLineStep, .4f, kText);
       const int r = rows[i];
-      const int source = r < 100 ? kCables[r].source : SLOT1_SRC + (r - 100) * kSlotStride, depth = r < 100 ? kCables[r].depth : source + 2;
+      const int source = r < 100 ? kCables[r].source : SlotParam(r - 100), depth = r < 100 ? kCables[r].depth : source + 2;
       const bool used = r < 100 || (value_[source] > .5f && value_[source + 1] > .5f && fabsf(value_[depth]) >= .005f);
       const Color c = chosen ? Color(12, 12, 12) : used ? kText : kLine;
       if (r < 100) snprintf(t, sizeof(t), "PANEL"); else snprintf(t, sizeof(t), "SLOT %d", r - 99);

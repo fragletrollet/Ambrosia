@@ -213,9 +213,12 @@ struct ParamInfo {
   X(VEQ_LOMID_Q, "Voice EQ lo mid Q", "LO MID Q", 0, 1, .25f, K_Q) \
   X(VEQ_HIMID_Q, "Voice EQ hi mid Q", "HI MID Q", 0, 1, .25f, K_Q)
 
+// Slots 9 to 16 came in 0.9, behind everything else.
+#define XXL_MORE_SLOTS(X) XXL_SLOT(X, 9) XXL_SLOT(X, 10) XXL_SLOT(X, 11) XXL_SLOT(X, 12) XXL_SLOT(X, 13) XXL_SLOT(X, 14) XXL_SLOT(X, 15) XXL_SLOT(X, 16)
+
 enum Param {
 #define X(id, name, label, lo, hi, def, kind) id,
-  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X)
+  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X)
 #undef X
   NUM_PARAMS
 };
@@ -229,17 +232,19 @@ enum Source {
 };
 
 // Parts. Parameters 0..kNumMain-1 are part 1 and the shared ones, in the order of version 0.1.
-// Parts 2 to 8 follow, each with only the parameters that belong to a part. Then the matrix of each part, and the EQ bands of each part.
+// Parts 2 to 8 follow, each with only the parameters that belong to a part. Then the matrix of each part, the EQ bands of each part, and slots 9 to 16 of each part.
 const int kNumVoices = 16;
 const int kNumParts = 8;
 const int kNumOld = VOICE_WHEEL + 1;                      // what a voice reads
 const int kNumMain = SLOT1_SRC;
-const int kNumSlots = 8, kSlotStride = SLOT2_SRC - SLOT1_SRC, kMatrixSize = VEQ_LOW_F - SLOT1_SRC;
-const int kVoiceEqSize = NUM_PARAMS - VEQ_LOW_F;
+const int kNumSlots = 16, kSlotStride = SLOT2_SRC - SLOT1_SRC, kMatrixSize = VEQ_LOW_F - SLOT1_SRC;
+const int kVoiceEqSize = SLOT9_SRC - VEQ_LOW_F, kMoreSize = NUM_PARAMS - SLOT9_SRC;
+// The three parameters of a slot: source, destination, depth.
+inline int SlotParam(int slot) { return slot < 8 ? SLOT1_SRC + slot * kSlotStride : SLOT9_SRC + (slot - 8) * kSlotStride; }
 const int kPartSize = FX_DENSITY + (kNumMain - VOICE_MODE) - (PART_LEVEL - SEQ_PLAY);
-const int kNumHost = kNumMain + (kNumParts - 1) * kPartSize + kNumParts * (kMatrixSize + kVoiceEqSize);
+const int kNumHost = kNumMain + (kNumParts - 1) * kPartSize + kNumParts * (kMatrixSize + kVoiceEqSize + kMoreSize);
 // A sound: what a voice reads, the matrix, and the bands of the voice EQ.
-const int kNumSound = kNumOld + kMatrixSize + kVoiceEqSize;
+const int kNumSound = kNumOld + NUM_PARAMS - SLOT1_SRC;
 inline int SoundParam(int i) { return i < kNumOld ? i : SLOT1_SRC + i - kNumOld; }
 bool IsPartParam(int p);
 int HostIndex(int part, int p);                           // shared parameters are the same for all parts

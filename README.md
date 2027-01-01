@@ -1,14 +1,14 @@
-# Ambrosia 0.8, a sixteen-voice synthesizer plugin
+# Ambrosia 0.9, a sixteen-voice synthesizer plugin
 
 A software version of a DIY hardware synth, so that it can be played before the boards exist. Until version 0.7 it was called XXL Synth.
 It is built on open-source code by Emilie Gillet. It is not a Mutable Instruments product.
 This is the source code of the plugin.
 
 ## Download
-- Windows: [Ambrosia-0.8.1-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.8.1-windows.zip)
-- Mac: [Ambrosia-0.8.1-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.8.1-mac.zip)
+- Windows: [Ambrosia-0.9.0-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.0-windows.zip)
+- Mac: [Ambrosia-0.9.0-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.0-mac.zip)
 - Manual: [Ambrosia-manual.pdf](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-manual.pdf)
-- Complete source code with everything it builds on: [Ambrosia-0.8.1-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.8.1-source.zip)
+- Complete source code with everything it builds on: [Ambrosia-0.9.0-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.0-source.zip)
 
 ## If you have XXL Synth installed
 Ambrosia is the same plugin under a new name, and songs made with XXL Synth open with it. Close your music program and delete the old files first.
@@ -19,14 +19,14 @@ With both installed, the program sees two plugins with the same identity and may
 Keep the preset folder. Ambrosia copies your presets to its own folder the first time its window opens, and leaves the old folder as it is.
 
 ## Install on Windows (64 bit)
-1. Unzip `Ambrosia-0.8.1-windows.zip`.
+1. Unzip `Ambrosia-0.9.0-windows.zip`.
 2. Copy the whole folder `Ambrosia.vst3` to `C:\Program Files\Common Files\VST3`.
 3. Rescan plugins in your music program. It is listed as **Ambrosia**, maker XXL DIY.
 
 `Ambrosia.exe` is the same instrument without a music program. The file is not signed, so Windows may warn about it.
 
 ## Install on a Mac (macOS 11 or newer, Intel and Apple silicon)
-1. Unzip `Ambrosia-0.8.1-mac.zip`.
+1. Unzip `Ambrosia-0.9.0-mac.zip`.
 2. In Finder choose Go > Go to Folder and type `~/Library/Audio/Plug-Ins`.
 3. Copy `Ambrosia.vst3` to the folder `VST3`, and `Ambrosia.component` to `Components` (Logic and GarageBand use that one).
 4. The files are not signed by Apple, so macOS blocks them. Open Terminal and paste this line:
@@ -59,7 +59,7 @@ Think of a cable with an attenuverter: a source goes in, the knob sets how much,
 ### All modulations in one list
 Press SOURCE in any section, then PAGE. SHIFT and then SOURCE goes there directly. Think of the list as all patch cables of the part at once.
 - Lines marked PANEL are the cables you made with the knobs of the panel. They are the same thing seen from two places: turn either, and both move.
-- Eight free slots follow. Display knob 1 picks the line (or click it), 2 the source, 3 the destination, 4 the depth, both ways.
+- Sixteen free slots follow. Display knob 1 picks the line (or click it), 2 the source, 3 the destination, 4 the depth, both ways.
   Slots reach what has no MOD knob, such as HARMONICS, resonance, pan, FX SEND, the sliders of the envelopes, the modulators and the depth of FM.
   Slots with the same destination add up. Double-click knob 1 to empty a slot.
 - PAGE goes back. Slots are part of a sound, so they are saved with it. They work 4000 times a second; for FM and AM at audio rate use the panel's knobs.
@@ -142,6 +142,7 @@ Three factory setups use several parts: SAVE, PAGE, display knob 1 to SETUP, the
 Nothing has been compared with real analog hardware, because none exists yet.
 
 ## Changes since 0.1
+- 0.9: 16 free slots per part in the list of modulations, instead of 8.
 - 0.8.1: the name and the logo on the panel.
 - 0.8: the new name, Ambrosia. Same sound, same identity in songs. Old presets are copied over.
 - 0.7: EQ section with a VOICE / MASTER button. The bands of the voice EQ can be moved. Faster FM code, same sound.
