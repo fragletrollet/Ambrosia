@@ -26,6 +26,8 @@ This is an early version. It passes automatic plugin tests on both systems, but 
 - **SOURCE in EFFECTS and EQ,** and the sequencer as a source and a destination in the matrix.
 - **Fixed:** the right mouse button did nothing in 0.9.1. In rare cases, a very early note silenced the plugin until it was loaded again.
 
+**Known fault in 0.10.0:** a lock on the frequency or Q of the voice EQ shows on the display, but does nothing. It will be fixed in the next version.
+
 Songs and presets from 0.9.1 open as before, with one exception. If a song automates the source or destination of a matrix slot, or the "Branch to" of a step, that automation lands on other values and must be recorded again.
 
 Version 0.9.1 is still here: [Windows](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-windows.zip), [Mac installer](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-mac-installer.pkg), [Mac zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-mac.zip), [manual](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-manual.pdf), [source](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-source.zip).
