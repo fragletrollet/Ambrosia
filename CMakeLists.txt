@@ -1,0 +1,30 @@
+cmake_minimum_required(VERSION 3.16)
+if(APPLE)      # one file for Intel and Apple silicon
+  set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
+  set(AU au)
+endif()
+project(Ambrosia VERSION 0.8.1 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(DPF_PATH "" CACHE PATH "Checkout of github.com/DISTRHO/DPF with submodules")
+set(ROOT ${CMAKE_CURRENT_LIST_DIR})
+if(WIN32)
+  add_link_options(-static -static-libgcc -static-libstdc++)
+endif()
+include(dsp.cmake)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(RES ${CMAKE_BINARY_DIR}/resources.cc)
+add_custom_command(OUTPUT ${RES} COMMAND ${Python3_EXECUTABLE} ${ROOT}/tools/embed.py ${RES}
+  ${ROOT}/plugin/res/panel.png ${ROOT}/plugin/res/500.ttf ${ROOT}/plugin/res/600.ttf
+  DEPENDS ${ROOT}/tools/embed.py ${ROOT}/plugin/res/panel.png)
+add_subdirectory(${DPF_PATH} dpf EXCLUDE_FROM_ALL)
+dpf_add_plugin(Ambrosia TARGETS vst3 jack ${AU} UI_TYPE opengl NO_SHARED_RESOURCES FORCE_NATIVE_AUDIO_FALLBACK
+  FILES_DSP plugin/plugin.cc plugin/library.cc FILES_UI plugin/ui.cc plugin/screen.cc plugin/library.cc ${RES})
+target_link_libraries(Ambrosia-ui PUBLIC xxl_dsp)      # the display draws with the engine's own envelopes
+target_compile_definitions(Ambrosia-ui PUBLIC XXL_VERSION="${PROJECT_VERSION}")
+target_include_directories(Ambrosia PUBLIC plugin ${ROOT})
+target_link_libraries(Ambrosia-dsp PUBLIC xxl_dsp)
+if(APPLE)
+  target_link_libraries(Ambrosia-ui PUBLIC "-framework CoreGraphics" "-framework CoreFoundation" "-framework CoreServices")
+endif()

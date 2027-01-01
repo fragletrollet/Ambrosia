@@ -1,0 +1,82 @@
+name: Build
+on:
+  workflow_dispatch:       # only when asked: Mac machines use the free minutes quickly
+    inputs:
+      mac: { description: Build and test on a Mac too, type: boolean, default: true }
+permissions:
+  contents: read
+jobs:
+  mac:
+    if: ${{ inputs.mac }}
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build-mac.sh
+      - name: Both processor types are in the files
+        run: |
+          for f in build/mac/bin/Ambrosia.vst3/Contents/MacOS/Ambrosia build/mac/bin/Ambrosia.component/Contents/MacOS/Ambrosia; do
+            lipo "$f" -verify_arch arm64 x86_64; otool -l "$f" | grep -m1 minos; done
+      - name: Sound engine tests
+        run: |
+          cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release -DEURORACK="$PWD/deps/eurorack"
+          cmake --build build/test -j 4
+          XXL_PRESETS="$RUNNER_TEMP/presets" build/test/presets; build/test/seq; build/test/render | tail -5; build/test/fuzz 1 1500; build/test/fuzz 2 1500
+      - name: Pack
+        run: |
+          mkdir pack; cp -R build/mac/bin/* pack/; cp -R README.md LICENSE licenses pack/
+          ditto -c -k pack Ambrosia-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: Ambrosia-mac.zip }
+      - name: Plugin tests
+        run: |
+          curl -sSfL -o pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_macOS.zip; unzip -q pv.zip
+          mkdir -p ~/Library/Audio/Plug-Ins/Components; cp -R build/mac/bin/Ambrosia.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 300000 --validate build/mac/bin/Ambrosia.vst3
+          auval -v aumu XxlS XxlD
+  windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq cmake ninja-build g++-mingw-w64-x86-64-posix
+      - run: ./build-windows.sh
+      - run: mkdir pack && cp -R build/win/bin/* README.md LICENSE licenses pack/
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: pack }
+  windows-test:
+    needs: windows
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: pack }
+      - shell: bash
+        run: |
+          # 1.0.4: version 1.0.3 often crashed in its own code while closing, also with a bare example plugin of this size.
+          curl -sSfL -o pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip; 7z x -y -opv pv.zip > /dev/null
+          curl -sSfL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/25.0.1/mesa3d-25.0.1-release-msvc.7z; 7z x -y -omesa mesa.7z > /dev/null
+          echo "=== a computer without 3D graphics"
+          pv/pluginval.exe --strictness-level 10 --timeout-ms 300000 --validate pack/Ambrosia.vst3
+          echo "=== with 3D graphics, drawn by the processor"
+          cp mesa/x64/{opengl32,libgallium_wgl}.dll pv/      # not its Direct3D files: pluginval's own window cannot use them
+          GALLIUM_DRIVER=llvmpipe pv/pluginval.exe --strictness-level 10 --timeout-ms 300000 --validate pack/Ambrosia.vst3
+  release:             # the zip files, under Releases in this repository
+    needs: [mac, windows, windows-test]
+    if: ${{ !cancelled() && needs.mac.result == 'success' && needs.windows.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - run: |
+          v=$(sed -n 's/^project(Ambrosia VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); test -n "$v"
+          mv got/mac/Ambrosia-mac.zip Ambrosia-$v-mac.zip
+          (cd got/windows && zip -qr ../../Ambrosia-$v-windows.zip .)
+          gh release view v$v > /dev/null 2>&1 || gh release create v$v --prerelease --target "$GITHUB_SHA" --title "Ambrosia $v" --notes "See README.md in the zip file for how to install. Not signed."
+          gh release upload v$v Ambrosia-$v-*.zip --clobber

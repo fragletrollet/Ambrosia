@@ -1,0 +1,121 @@
+diff --git a/distrho/src/DistrhoPluginVST3.cpp b/distrho/src/DistrhoPluginVST3.cpp
+index 17b81b8..c27839e 100644
+--- a/distrho/src/DistrhoPluginVST3.cpp
++++ b/distrho/src/DistrhoPluginVST3.cpp
+@@ -950,6 +950,7 @@ public:
+         bool componentValuesChanged = false;
+         String key, value;
+         bool empty = true;
++        uint32_t nextParameter = 0;
+         bool hasValue = false;
+         bool fillingKey = true; // if filling key or value
+         char queryingType = 'i'; // can be 'n', 's' or 'p' (none, states, parameters)
+@@ -1097,12 +1098,15 @@ public:
+                         float fvalue;
+ 
+                         // find parameter with this symbol, and set its value
+-                        for (uint32_t j=0; j < fParameterCount; ++j)
++                        // parameters are saved in order, so start looking after the previous one
++                        for (uint32_t n=0; n < fParameterCount; ++n)
+                         {
++                            const uint32_t j = (nextParameter + n) % fParameterCount;
+                             if (fPlugin.isParameterOutputOrTrigger(j))
+                                 continue;
+                             if (fPlugin.getParameterSymbol(j) != key)
+                                 continue;
++                            nextParameter = j + 1;
+ 
+                             if (fPlugin.getParameterHints(j) & kParameterIsInteger)
+                             {
+diff --git a/distrho/src/jackbridge/RtAudioBridge.hpp b/distrho/src/jackbridge/RtAudioBridge.hpp
+index 7243443..d5aef6d 100644
+--- a/distrho/src/jackbridge/RtAudioBridge.hpp
++++ b/distrho/src/jackbridge/RtAudioBridge.hpp
+@@ -63,6 +63,9 @@ struct RtAudioBridge : NativeBridge
+    #endif
+    #if defined(RTMIDI_API_TYPE) && DISTRHO_PLUGIN_WANT_MIDI_INPUT
+     std::vector<RtMidiIn> midiIns;
++    ScopedPointer<RtMidiIn> midiProbe;
++    std::vector<bool> midiInOpened;
++    std::string midiInNames;
+    #endif
+    #if defined(RTMIDI_API_TYPE) && DISTRHO_PLUGIN_WANT_MIDI_OUTPUT
+     std::vector<RtMidiOut> midiOuts;
+@@ -194,17 +197,38 @@ struct RtAudioBridge : NativeBridge
+ 
+     bool requestMIDI() override
+     {
+-        d_stdout("%s %d", __PRETTY_FUNCTION__, __LINE__);
+-        // clear ports in use first
+        #if defined(RTMIDI_API_TYPE) && DISTRHO_PLUGIN_WANT_MIDI_INPUT
+-        if (!midiIns.empty())
++        // Can be called again and again: nothing happens unless the list of ports has changed,
++        // or a port that could not be opened before is free now.
++        std::string names;
++        uint midiInCount;
++        try {
++            if (midiProbe == nullptr)
++                midiProbe = new RtMidiIn(RtMidi::RTMIDI_API_TYPE, (std::string(name.buffer()) + " probe").c_str());
++            midiInCount = midiProbe->getPortCount();
++            for (uint i=0; i<midiInCount; ++i)
++                names += midiProbe->getPortName(i) + "\n";
++        } catch (const RtMidiError& err) {
++            d_safe_exception(err.getMessage().c_str(), __FILE__, __LINE__);
++            return false;
++        } DISTRHO_SAFE_EXCEPTION_RETURN("midiIn.getPortCount()", false);
++
++        if (names != midiInNames || midiInOpened.size() != midiInCount)
+         {
++            const bool hadPorts = !midiIns.empty();
+             try {
+                 midiIns.clear();
+-            } catch (const RtMidiError& err) {
+-                d_safe_exception(err.getMessage().c_str(), __FILE__, __LINE__);
+-                return false;
+-            } DISTRHO_SAFE_EXCEPTION_RETURN("midiIns.clear()", false);
++            } DISTRHO_SAFE_EXCEPTION("midiIns.clear()");
++            midiInNames = names;
++            midiInOpened.assign(midiInCount, false);
++
++            // the note-off of a key that was held will not come any more
++            for (uint8_t channel = 0; hadPorts && channel < 16; ++channel)
++            {
++                std::vector<uchar> off(3);
++                off[0] = 0xB0 | channel; off[1] = 123; off[2] = 0;
++                RtMidiCallback(0.0, &off, this);
++            }
+         }
+        #endif
+        #if defined(RTMIDI_API_TYPE) && DISTRHO_PLUGIN_WANT_MIDI_OUTPUT
+@@ -220,16 +244,6 @@ struct RtAudioBridge : NativeBridge
+        #endif
+ 
+         // query port count
+-       #if defined(RTMIDI_API_TYPE) && DISTRHO_PLUGIN_WANT_MIDI_INPUT
+-        uint midiInCount;
+-        try {
+-            RtMidiIn midiIn(RtMidi::RTMIDI_API_TYPE, name.buffer());
+-            midiInCount = midiIn.getPortCount();
+-        } catch (const RtMidiError& err) {
+-            d_safe_exception(err.getMessage().c_str(), __FILE__, __LINE__);
+-            return false;
+-        } DISTRHO_SAFE_EXCEPTION_RETURN("midiIn.getPortCount()", false);
+-       #endif
+        #if defined(RTMIDI_API_TYPE) && DISTRHO_PLUGIN_WANT_MIDI_OUTPUT
+         uint midiOutCount;
+         try {
+@@ -245,11 +259,14 @@ struct RtAudioBridge : NativeBridge
+        #if defined(RTMIDI_API_TYPE) && DISTRHO_PLUGIN_WANT_MIDI_INPUT
+         for (uint i=0; i<midiInCount; ++i)
+         {
++            if (midiInOpened[i])
++                continue;
+             try {
+                 RtMidiIn midiIn(RtMidi::RTMIDI_API_TYPE, name.buffer());
+                 midiIn.setCallback(RtMidiCallback, this);
+                 midiIn.openPort(i);
+                 midiIns.push_back(std::move(midiIn));
++                midiInOpened[i] = true;
+             } catch (const RtMidiError& err) {
+                 d_safe_exception(err.getMessage().c_str(), __FILE__, __LINE__);
+             } DISTRHO_SAFE_EXCEPTION("midiIn.openPort()");

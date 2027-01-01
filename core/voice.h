@@ -1,0 +1,121 @@
+// The digital half of one XXL voice, as it would run on a voice card's Pico 2:
+// two Plaits oscillators, multiplication at double rate, EQ, envelopes, modulators,
+// the Streams functions and the control values for the analog half.
+// 48 kHz, blocks of 12 samples, no memory allocation and no plugin code.
+#pragma once
+#include <cstdint>
+
+#include "core/modulation.h"
+#include "core/params.h"
+#include "plaits/dsp/voice.h"
+#include "stmlib/dsp/filter.h"
+#include "streams/processor.h"
+
+namespace xxl {
+
+// Half-band filters working on blocks, for multiplication at 96 kHz.
+struct Upsampler {
+  float z[15 + kBlock];
+  void Init();
+  void Process(const float* in, float* even, float* odd);
+  void Skip(const float* in);      // keeps the memory up to date without the work
+};
+struct Downsampler {
+  float a[15 + kBlock], b[15 + kBlock];
+  void Init();
+  float* even() { return a + 15; }
+  float* odd() { return b + 15; }
+  void Process(float* out);
+};
+
+// What the whole part shares.
+struct Shared {
+  float bend;       // semitones
+  float wheel, pressure;
+  float tempo;      // BPM
+  double beats;     // song position in quarter notes
+  bool playing;
+  const float* audio_in = nullptr;   // kBlock samples, +/-1, for SRC_AUDIO_IN. Null: silence.
+};
+
+// Everything that leaves the Pico: audio converter, multiplier converter and control voltages.
+struct ToAnalog {
+  float audio[kBlock];   // +/-1 = full scale
+  float post[kBlock];    // four-quadrant multiplier, -1..1
+  float cutoff;          // Hz
+  float resonance, drive, fold, mode;   // 0..1
+  float left, right;     // VCA gains, linear
+  float send;            // 0..1
+};
+
+// Delay line whose delay follows another signal: frequency modulation at audio rate for any oscillator model.
+// Like the Doppler effect. For a sine it is exactly the phase modulation of a DX7.
+struct Warp2x {
+  enum { SIZE = 85 * kBlock };        // a block never crosses the end
+  float line[SIZE + 3];             // the first three are repeated after the end
+  int head;
+  float centre, depth, step_centre, step_depth;     // in samples
+  void Init();
+  void Write(const float* in);
+  void Target(float goal, bool jump);               // the largest delay change, from FmDepth
+  bool active() const { return centre > 0; }
+  void Render(const float* modulator, float* out);  // 2 * kBlock samples at 96 kHz
+};
+
+class Voice {
+ public:
+  void Init(int index);
+  void NoteOn(float note, float velocity, bool legato, float glide_from, float detune);
+  void NoteOff() { gate_ = false; }
+  void Kill() { active_ = gate_ = false; }
+  void Render(const float* p, const Shared& s, ToAnalog* out);
+  void IdleModulators(const float* p, const Shared& s);    // keeps free-running modulators in step
+
+  bool active() const { return active_; }
+  bool gate() const { return gate_; }
+  float note() const { return note_; }
+  float level() const { return level_; }
+  float source(int i) const { return source_[i]; }
+
+ private:
+  void Envelopes(const float* p, bool rising);
+  void Modulators(const float* p, const Shared& s, bool rising);
+  void Matrix(const float* slots);
+  void Oscillator(int o, const float* p, const Shared& s, float* x);
+  void Modulate(const float* p, const Shared& s, float x[2][kBlock]);
+  void Equalize(const float* gain, const float* bands, float* x);
+
+  int index_;
+  bool active_, gate_, trigger_, retrigger_;
+  float note_, target_, velocity_, detune_, random_, level_;
+  int quiet_;
+  float drift_[2], drift_target_[2];
+
+  float source_[NUM_SOURCES + 1];
+  float smooth_[kNumOld];
+  float depth_[kNumSlots];
+  bool first_;
+
+  plaits::Voice osc_[2];
+  alignas(8) char ram_[2][65536];
+  int engine_[2];
+  Upsampler up_[3];          // A, B, audio input
+  Downsampler down_, down_post_;
+  Warp2x warp_[2];
+  float last_[2][2];         // the last two outputs, for FM in both directions
+  float fast_[3][2 * kBlock];         // A, B and audio input at 96 kHz
+  float mul_[3], mul_audio_[3];
+  float post_;
+
+  Envelope envelope_[3];
+  Modulator lfo_[2];
+
+  streams::Processor streams_;
+  int amp_type_;
+  float slow_;           // 31.25 kHz clock for Stages and Streams
+  float gain_, brightness_;
+  float eq_state_[4][2];
+  struct Band { float gain, f, q, a1, a2, a3, m0, m1, m2; } eq_[4];   // worked out again only when a knob has moved
+};
+
+}  // namespace xxl

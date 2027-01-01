@@ -1,0 +1,122 @@
+#include "plugin/library.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <shlobj.h>
+#include <shellapi.h>
+#else
+#include <pwd.h>
+#include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#include <CoreServices/CoreServices.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace library {
+
+// Until 0.8 the synth was called XXL Synth. Its presets are copied once, and the old folder stays as it is.
+// A whole copy under another name first: two programs at the same time, or a full disk, never leave half of it.
+std::string Adopt(const std::string& from, const std::string& to) {
+  const fs::path before = fs::u8path(from), now = fs::u8path(to);
+  std::error_code e;
+  if (fs::exists(now, e) || !fs::is_directory(before, e)) return to;
+  fs::path copy = now; copy += ".copy" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+  fs::create_directories(now.parent_path(), e);
+  fs::copy(before, copy, fs::copy_options::recursive, e);
+  if (!e) fs::rename(copy, now, e);
+  if (!e) return to;
+  std::error_code x;
+  fs::remove_all(copy, x);                       // only our own copy
+  return fs::exists(now, x) ? to : from;         // not copied: go on in the old folder, and try again next time
+}
+
+static fs::path Find() {
+#if defined(_WIN32)
+  if (const wchar_t* test = _wgetenv(L"XXL_PRESETS")) return test;
+  wchar_t documents[MAX_PATH];
+  if (SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, 0, documents) != S_OK) return fs::path();
+  const fs::path folder = documents;
+#else
+  if (const char* test = getenv("XXL_PRESETS")) return test;
+  const passwd* user = getpwuid(getuid());       // not HOME: inside some music programs that is another folder
+  const char* home = user && user->pw_dir ? user->pw_dir : getenv("HOME");
+  if (!home) return fs::path();
+#if defined(__APPLE__)
+  const fs::path folder = fs::path(home) / "Library/Audio/Presets/XXL DIY";
+#else
+  const fs::path folder = fs::path(home) / ".local/share";
+#endif
+#endif
+  return fs::u8path(Adopt((folder / "XXL Synth").u8string(), (folder / "Ambrosia").u8string()));
+}
+static const fs::path& Root() { static const fs::path root = Find(); return root; }
+static fs::path FolderOf(Kind k) { return Root() / (k == SOUND ? "Sounds" : "Setups"); }
+static const char* Ending(Kind k) { return k == SOUND ? ".xxlsound" : ".xxlsetup"; }
+static fs::path File(Kind k, const std::string& name) { return FolderOf(k) / fs::u8path(name + Ending(k)); }
+
+std::string Folder() { return Root().u8string(); }
+
+void OpenFolder() {
+  std::error_code e;
+  if (Root().empty()) return;
+  fs::create_directories(FolderOf(SOUND), e); fs::create_directories(FolderOf(SETUP), e);
+#if defined(_WIN32)
+  ShellExecuteW(NULL, L"open", Root().c_str(), NULL, NULL, SW_SHOWNORMAL);
+#elif defined(__APPLE__)
+  const std::string path = Root().string();
+  if (CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, reinterpret_cast<const UInt8*>(path.data()), CFIndex(path.size()), true)) {
+    LSOpenCFURLRef(url, NULL); CFRelease(url);
+  }
+#endif
+}
+
+std::vector<std::string> List(Kind k) {
+  std::vector<std::string> names;
+  std::error_code e;
+  if (Root().empty()) return names;
+  const std::string ending = Ending(k);
+  for (fs::directory_iterator i(FolderOf(k), e), end; !e && i != end && names.size() < 2000; i.increment(e)) {
+    const std::string n = i->path().filename().u8string();
+    if (n.size() > ending.size() && n[0] != '.' && !n.compare(n.size() - ending.size(), ending.size(), ending)) names.push_back(n.substr(0, n.size() - ending.size()));
+  }
+  auto lower = [](std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; };
+  std::sort(names.begin(), names.end(), [&](const std::string& a, const std::string& b) { const std::string x = lower(a), y = lower(b); return x != y ? x < y : a < b; });
+  return names;
+}
+
+static bool Get(const fs::path& path, std::string* text) {
+  std::error_code e;
+  const auto size = fs::file_size(path, e);
+  if (e || size > 1000000) return false;
+  std::ifstream f(path, std::ios::binary);
+  text->assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+  return !f.bad() && !text->empty();
+}
+// First a whole new file, then the change of names: a full disk or a crash never leaves half a preset.
+static bool Put(const fs::path& path, const std::string& text, bool keep) {
+  std::error_code e;
+  if (Root().empty()) return false;
+  fs::create_directories(path.parent_path(), e);
+  fs::path fresh = path; fresh += ".new";
+  { std::ofstream f(fresh, std::ios::binary | std::ios::trunc); f << text; f.close(); if (!f) { fs::remove(fresh, e); return false; } }
+  if (keep && fs::exists(path, e)) { fs::path old = path; old += ".old"; fs::copy_file(path, old, fs::copy_options::overwrite_existing, e); }
+  fs::rename(fresh, path, e);
+  if (e) { std::error_code x; fs::remove(fresh, x); return false; }
+  return true;
+}
+
+bool Read(Kind k, const std::string& name, std::string* text) { return Get(File(k, name), text); }
+bool Write(Kind k, const std::string& name, const std::string& text) { return Put(File(k, name), text, true); }
+bool ReadSession(std::string* text) { return !Root().empty() && Get(Root() / "Last session.xxlsetup", text); }
+bool WriteSession(const std::string& text) { return Put(Root() / "Last session.xxlsetup", text, false); }
+
+}  // namespace library
