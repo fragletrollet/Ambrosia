@@ -5,10 +5,10 @@ It is built on open-source code by Emilie Gillet. It is not a Mutable Instrument
 This is the source code of the plugin.
 
 ## Download
-- Windows: [Ambrosia-0.8.1-windows.zip](https://github.com/fragletrollet/ambrosia/raw/downloads/Ambrosia-0.8.1-windows.zip)
-- Mac: [Ambrosia-0.8.1-mac.zip](https://github.com/fragletrollet/ambrosia/raw/downloads/Ambrosia-0.8.1-mac.zip)
-- Manual: [Ambrosia-manual.pdf](https://github.com/fragletrollet/ambrosia/raw/downloads/Ambrosia-manual.pdf)
-- Complete source code with everything it builds on: [Ambrosia-0.8.1-source.zip](https://github.com/fragletrollet/ambrosia/raw/downloads/Ambrosia-0.8.1-source.zip)
+- Windows: [Ambrosia-0.8.1-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.8.1-windows.zip)
+- Mac: [Ambrosia-0.8.1-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.8.1-mac.zip)
+- Manual: [Ambrosia-manual.pdf](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-manual.pdf)
+- Complete source code with everything it builds on: [Ambrosia-0.8.1-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.8.1-source.zip)
 
 ## If you have XXL Synth installed
 Ambrosia is the same plugin under a new name, and songs made with XXL Synth open with it. Close your music program and delete the old files first.
