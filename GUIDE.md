@@ -1,16 +1,8 @@
 # Ambrosia 0.9, a sixteen-voice synthesizer plugin
 
-A software version of a DIY hardware synth, so that it can be played before the boards exist. Until version 0.7 it was called XXL Synth.
+A software version of a DIY hardware synth, so that it can be played before the boards exist.
 It is built on open-source code by Emilie Gillet. It is not a Mutable Instruments product.
 Source code: https://github.com/fragletrollet/Ambrosia
-
-## If you have XXL Synth installed
-Ambrosia is the same plugin under a new name, and songs made with XXL Synth open with it. Close your music program and delete the old files first.
-With both installed, the program sees two plugins with the same identity and may load the old one.
-- Windows: delete the folder `XXLSynth.vst3` in `C:\Program Files\Common Files\VST3`, and `XXLSynth.exe` where you put it.
-- Mac: delete `XXLSynth.vst3` in `~/Library/Audio/Plug-Ins/VST3` and `XXLSynth.component` in `~/Library/Audio/Plug-Ins/Components`.
-
-Keep the preset folder. Ambrosia copies your presets to its own folder the first time its window opens, and leaves the old folder as it is.
 
 ## Install on Windows (64 bit)
 1. Unzip `Ambrosia-0.9.0-windows.zip`.
@@ -134,28 +126,6 @@ Three factory setups use several parts: SAVE, PAGE, display knob 1 to SETUP, the
 | VCAs, output equaliser | Ideal models, without noise, bleed or component spread |
 
 Nothing has been compared with real analog hardware, because none exists yet.
-
-## Changes since 0.1
-- 0.9: 16 free slots per part in the list of modulations, instead of 8.
-- 0.8.1: the name and the logo on the panel.
-- 0.8: the new name, Ambrosia. Same sound, same identity in songs. Old presets are copied over.
-- 0.7: EQ section with a VOICE / MASTER button. The bands of the voice EQ can be moved. Faster FM code, same sound.
-  New panel layout: SOURCE on one line in all sections, faders at the same height, bigger text. The master EQ was called output EQ before.
-- 0.6: curves on the display, a list of all modulations with eight free slots per part, the new symbols on the panel. SMOOTH at its left end
-  keeps a soft wave. The knob of a Stages ramp that sets an end level now goes up with the knob, so sounds with such ramps change.
-- 0.5: your own presets, undo, the program opens as it was left, and SEED works.
-- 0.4: FM and AM between the oscillators at audio rate, and five factory sounds that use it. Songs that used an oscillator as FM source
-  or VCA CV source sound different (cleaner), and POST no longer clips when LEVEL and VCA CV are both high. The rest sounds as before.
-- 0.3.1: the newest panel drawing, with 30 mm faders, and a yellow display (one colour value in `plugin/ui.cc`, `kScreen`).
-- 0.3: the final panel layout, with SOURCE buttons and source lights.
-- Sequencer and 8 parts.
-- The section between the oscillators is called MIX / RM, with LEVEL and VCA CV for A, B, RM (ring modulation) and POST.
-- Version 0.1 could crash or hang with a few rare settings: glide-shaped envelope segments at 100 %, the wavetable model with MORPH or
-  TIMBRE at the top, and FREEZE and SEED together with very short delays. These are fixed, also for fast pulse-width
-  jumps at very low notes and for the chord model (chiptune), which could hang on whatever was in the computer's memory.
-- The Windows files of 0.1 to 0.2.1 could crash when QUALITY in the effects was changed: the echo wrote outside its memory.
-- The lights no longer drift away from the panel when the window has another shape than the panel.
-- The program without a host can be played: MIDI keyboards, the computer keyboard and the step buttons.
 
 ## Not in this version
 The CV/gate jacks.

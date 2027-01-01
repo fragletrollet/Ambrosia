@@ -51,7 +51,7 @@ The front panel can still change. What did you reach for that wasn't there? Wher
 
 ## Source code
 
-This repository holds the source code of the plugin. [GUIDE.md](GUIDE.md) has the details: how to use the panel, [how to build it](GUIDE.md#building), what is original and what is modelled, and what changed in each version.
+This repository holds the source code of the plugin. [GUIDE.md](GUIDE.md) has the details: how to use the panel, [how to build it](GUIDE.md#building), and what is original and what is modelled.
 
 [Ambrosia-0.9.0-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.0-source.zip) also contains the exact versions of the other open-source code it is built on.
 

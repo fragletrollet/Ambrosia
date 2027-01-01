@@ -11,8 +11,7 @@ cmake --build build/mac -j "$(sysctl -n hw.ncpu)"
 for f in build/mac/bin/*.vst3 build/mac/bin/*.component build/mac/bin/*.app; do [ -e "$f" ] && codesign --force --deep -s - "$f"; done
 if [ "$1" = install ]; then
   p="$HOME/Library/Audio/Plug-Ins"; mkdir -p "$p/VST3" "$p/Components"
-  # XXLSynth is the same plugin under its old name. Two with the same identity confuse music programs.
-  rm -rf "$p/VST3/Ambrosia.vst3" "$p/Components/Ambrosia.component" "$p/VST3/XXLSynth.vst3" "$p/Components/XXLSynth.component"
+  rm -rf "$p/VST3/Ambrosia.vst3" "$p/Components/Ambrosia.component"
   cp -R build/mac/bin/Ambrosia.vst3 "$p/VST3/"; cp -R build/mac/bin/Ambrosia.component "$p/Components/"
   echo "Installed in $p"
 fi
