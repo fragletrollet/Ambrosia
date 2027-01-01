@@ -110,7 +110,7 @@ the effect run by itself again. A song does not store this state.
 
 ### Sequencer
 Every part has its own sequencer. PLAY starts them all.
-- **STEPS**: click a step button to switch it on or off. Drag it up or down to set its note. Right-click selects it without changing it.
+- **STEPS**: click a step button to switch it on or off. Drag it up or down to set its note.
   The display then shows note, velocity and length; PAGE shows more. REC writes the notes you play into the steps.
 - **BRANCH**: gives each step a chance of doing something else: rest, octave up or down, fifth up, roll of 2 or 3, or accent.
 - **RANDOM**: random gates and notes. DEJA VU makes the pattern repeat itself, LENGTH sets how long the repeated pattern is.
