@@ -179,7 +179,7 @@ The CV/gate jacks.
 
 ## Folders
 - `core/`: sound engine without plugin code, 48 kHz in blocks of 12, the same as the voice card test firmware.
-  It is shared code in intent; it has not been compiled or timed for the Pico 2 or the STM32.
+  It is meant to be shared with the hardware, whose firmware is not written yet.
 - `model/`: the analog parts, only for the plugin
 - `core/gpl/`: the drum map, the only GPL3 code
 - `overlay/`: four corrected or adapted files that replace the originals
