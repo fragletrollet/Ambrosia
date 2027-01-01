@@ -45,7 +45,8 @@ void Downsampler::Process(float* out) {
 
 // ---- audio-rate FM ---------------------------------------------------------
 
-static inline bool IsAudio(int source) { return source >= SRC_OSC_A; }
+static inline bool IsAudio(int source) { return source >= SRC_OSC_A; }      // of the inputs on the panel, which cannot have the sequencer's sources
+static inline int FastLine(int source) { return source == SRC_AUDIO_IN ? 2 : source - SRC_OSC_A; }
 
 // Knob to delay change in samples. At full depth a sine of full level moves the phase by two whole turns
 // (index 12.6). The index is the same for every note, so the sound keeps its character over the keyboard.
@@ -255,7 +256,7 @@ void Voice::Modulate(const float* p, const Shared& s, float x[2][kBlock]) {
     memset(fast_[2], 0, sizeof(fast_[2]));
   }
   int from[2];
-  for (int o = 0; o < 2; ++o) from[o] = IsAudio(source[o]) ? source[o] - SRC_OSC_A : 1 - o;
+  for (int o = 0; o < 2; ++o) from[o] = IsAudio(source[o]) ? FastLine(source[o]) : 1 - o;
   // Usually one of them can be finished before the other needs it.
   bool ready[3] = { !on[0], !on[1], true };
   for (int pass = 0; pass < 2; ++pass) {
@@ -348,17 +349,19 @@ void Voice::Matrix(const MatrixPlan& m) {
 }
 
 void MatrixPlan::Make(const float* params) {
-  rows = knobs = 0; used = 0;
+  rows = knobs = num_shared = 0; used = 0;
   for (int i = 0; i < kNumSlots; ++i) {
     const float* s = params + SlotParam(i);
     const int from = int(s[0]), to = int(s[1]);
-    if (from <= SRC_OFF || from >= NUM_SOURCES || to <= 0 || to >= kNumDestinations) continue;
+    if (from <= SRC_OFF || from >= NUM_SLOT_SOURCES || to <= 0 || to >= kNumDestinations) continue;
     const Destination& d = kDestinations[to];
+    if (IsShared(d.param)) { shared[num_shared++] = { short(i), short(from), d.param, false, d.amount, s[2] }; continue; }
     used |= 1u << i;
-    row[rows++] = { short(i), short(from), d.param, d.amount > 1, d.amount, s[2] };
+    const short param = d.param < kNumOld ? d.param : short(kNumOld + d.param - VEQ_LOW_F);      // where the voice keeps it
+    row[rows++] = { short(i), short(from), param, d.amount > 2, d.amount, s[2] };
     int k = 0;
-    while (k < knobs && knob[k].param != d.param) ++k;
-    if (k == knobs) knob[knobs++] = { d.param, d.amount <= 1, kParams[d.param].min, kParams[d.param].max };
+    while (k < knobs && knob[k].param != param) ++k;
+    if (k == knobs) knob[knobs++] = { param, d.amount <= 2, kParams[d.param].min, kParams[d.param].max };
   }
 }
 
@@ -370,6 +373,7 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
     if (first_ || stepped[i]) smooth_[i] = roundf(target[i] * 1e4f) * 1e-4f;
     else smooth_[i] += .02f * (target[i] - smooth_[i]);
   }
+  for (int i = 0; i < 4; ++i) smooth_[kNumOld + i] = target[VEQ_LOW_F + i];
   const float* p = smooth_;
   if (first_) for (int i = SRC_ENV1; i <= SRC_ENV3; ++i) source_[i] = 0;
 
@@ -383,6 +387,7 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   source_[SRC_WHEEL] = s.wheel;
   source_[SRC_PRESSURE] = s.pressure;
   source_[SRC_RANDOM] = random_;
+  for (int i = 0; i < kNumSeqSources; ++i) source_[SRC_STEP_CV1 + i] = s.sequencer ? s.sequencer[i] : 0;
   if (first_) source_[SRC_KEY] = (note_ - 60.0f) / 60.0f;
   Matrix(m);
   const float glide = p[VOICE_GLIDE];
@@ -406,7 +411,7 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   for (int i = 0; i < 3; ++i) {
     const int source = int(p[MUL_A_SRC + i]);
     const float depth = p[MUL_A_MOD + 2 * i];
-    cv_audio[i] = IsAudio(source) ? fast_[source - SRC_OSC_A] : silence;
+    cv_audio[i] = IsAudio(source) ? fast_[FastLine(source)] : silence;
     goal[i] = IsAudio(source) ? p[MUL_A + 2 * i] : Clamp(p[MUL_A + 2 * i] + depth * source_[source], -1.5f, 1.5f);
     if (first_) { mul_[i] = goal[i]; mul_audio_[i] = depth; }
     step[i] = (goal[i] - mul_[i]) / (2 * kBlock);
@@ -423,7 +428,8 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
     out2x[i & 1][i >> 1] = g[0] * a + g[1] * b + g[2] * 2.0f * a * b;
   }
   down_.Process(mix);
-  Equalize(p + VEQ_LOW, target + VEQ_LOW_F, mix);
+  const float bands[6] = { p[kNumOld], p[kNumOld + 1], p[kNumOld + 2], p[kNumOld + 3], target[VEQ_LOMID_Q], target[VEQ_HIMID_Q] };
+  Equalize(p + VEQ_LOW, bands, mix);
   for (int i = 0; i < kBlock; ++i) {
     const float v = mix[i] * .75f;
     out->audio[i] = fabsf(v) < .7f ? v : (v < 0 ? -1.0f : 1.0f) * (.7f + .3f * (1.0f - expf((.7f - fabsf(v)) / .3f)));

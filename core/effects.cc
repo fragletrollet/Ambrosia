@@ -31,7 +31,7 @@ void Effects::Configure(int quality) {
   fade_ = 480;
 }
 
-void Effects::Process(const float* p, float* l, float* r, int size) {
+void Effects::Process(const float* p, int played, float* l, float* r, int size) {
   const int quality = std::max(0, std::min(3, int(p[FX_QUALITY] + .5f)));
   if (quality != quality_) Configure(quality);
   in_.Push(l, r, size);
@@ -56,7 +56,8 @@ void Effects::Process(const float* p, float* l, float* r, int size) {
   if (seed && !seed_) { locked_ = false; held_ = 0; }
   seed_ = seed;
   if (seed && !locked_ && (held_ += size) >= 72000) locked_ = true;
-  const beads::SeedButtonState button = locked_ ? beads::SEED_BUTTON_STATE_LOCKED : seed ? beads::SEED_BUTTON_STATE_ON : beads::SEED_BUTTON_STATE_OFF;
+  // Played by a sequencer the grains always wait for it. When it stops, they go on as the button was left.
+  const beads::SeedButtonState button = played >= 0 ? (seed || played ? beads::SEED_BUTTON_STATE_ON : beads::SEED_BUTTON_STATE_OFF) : locked_ ? beads::SEED_BUTTON_STATE_LOCKED : seed ? beads::SEED_BUTTON_STATE_ON : beads::SEED_BUTTON_STATE_OFF;
 
   // Beads works on blocks of 4 samples at its own rate.
   float a[4], b[4];

@@ -18,7 +18,7 @@ enum Kind : unsigned char {
   K_SOURCE, K_MODEL, K_TRIG, K_AMPTYPE, K_ENVTYPE, K_SEGMENT, K_RANGE, K_SYNC, K_QUALITY, K_VOICEMODE,
   K_EQHZ1, K_EQHZ2, K_EQHZ3, K_EQHZ4, K_Q, K_PAN, K_GLIDE, K_MODE,
   K_SEQMODE, K_DIV, K_KEYS, K_CLOCK, K_GATES, K_SCALE, K_SPAN, K_BRANCH, K_NOTE, K_BPM, K_CHANNEL, K_LENGTH,
-  K_SLOTSRC, K_DEST
+  K_SLOTSRC, K_DEST, K_VARY, K_FOLLOW, K_STEPTRIG, K_WHEN, K_EVERY, K_LOCKSTEP, K_LOCKTO
 };
 
 struct ParamInfo {
@@ -164,7 +164,7 @@ struct ParamInfo {
   X(STEP##N##_VEL, "Step " #N " Velocity", "VELOCITY", 0, 1, .8f, K_UNI) \
   X(STEP##N##_GATE, "Step " #N " Length", "LENGTH", 0, 1, .5f, K_LENGTH) \
   X(STEP##N##_CHANCE, "Step " #N " Branch chance", "CHANCE", 0, 1, 0, K_UNI) \
-  X(STEP##N##_BRANCH, "Step " #N " Branch to", "BRANCH TO", 0, 6, 0, K_BRANCH)
+  X(STEP##N##_BRANCH, "Step " #N " Branch to", "BRANCH TO", 0, 15, 0, K_BRANCH)
 
 // One set for every part, new in 0.2.
 #define XXL_PART(X) \
@@ -197,10 +197,10 @@ struct ParamInfo {
   XXL_STEP(X, 9) XXL_STEP(X, 10) XXL_STEP(X, 11) XXL_STEP(X, 12) XXL_STEP(X, 13) XXL_STEP(X, 14) XXL_STEP(X, 15) XXL_STEP(X, 16)
 
 // The modulation matrix, one set for every part, new in 0.6. The ranges are wider than what exists, so that later
-// sources (16 CV inputs) and destinations do not change what a music program has stored.
+// sources (16 CV inputs, from 32) and destinations do not change what a music program has stored. 0.10 made them wider still.
 #define XXL_SLOT(X, N) \
-  X(SLOT##N##_SRC, "Slot " #N " Source", "SOURCE", 0, 31, 0, K_SLOTSRC) \
-  X(SLOT##N##_DST, "Slot " #N " Destination", "TO", 0, 95, 0, K_DEST) \
+  X(SLOT##N##_SRC, "Slot " #N " Source", "SOURCE", 0, 63, 0, K_SLOTSRC) \
+  X(SLOT##N##_DST, "Slot " #N " Destination", "TO", 0, 199, 0, K_DEST) \
   X(SLOT##N##_AMT, "Slot " #N " Depth", "DEPTH", -1, 1, 0, K_BIP)
 #define XXL_MATRIX(X) XXL_SLOT(X, 1) XXL_SLOT(X, 2) XXL_SLOT(X, 3) XXL_SLOT(X, 4) XXL_SLOT(X, 5) XXL_SLOT(X, 6) XXL_SLOT(X, 7) XXL_SLOT(X, 8)
 
@@ -216,9 +216,36 @@ struct ParamInfo {
 // Slots 9 to 16 came in 0.9, behind everything else.
 #define XXL_MORE_SLOTS(X) XXL_SLOT(X, 9) XXL_SLOT(X, 10) XXL_SLOT(X, 11) XXL_SLOT(X, 12) XXL_SLOT(X, 13) XXL_SLOT(X, 14) XXL_SLOT(X, 15) XXL_SLOT(X, 16)
 
+// New in 0.10, one set for every part: more lanes for the steps, and branches for the notes that are played.
+#define XXL_LANES(X, N) \
+  X(STEP##N##_CV1, "Step " #N " CV 1", "CV 1", -1, 1, 0, K_BIP) \
+  X(STEP##N##_CV2, "Step " #N " CV 2", "CV 2", -1, 1, 0, K_BIP) \
+  X(STEP##N##_TRIG, "Step " #N " Effects trigger", "FX TRIG", 0, 15, 0, K_STEPTRIG) \
+  X(STEP##N##_WHEN, "Step " #N " Trigger when", "WHEN", 0, 3, 0, K_WHEN) \
+  X(STEP##N##_EVERY, "Step " #N " Branch every", "EVERY", 0, 63, 0, K_EVERY)
+// A step can have its own value and its own randomness for any knob. Every part has a store of 64 of these: which step
+// (17 to 32: step 1 to 16 when its branch is taken), which parameter + 1, the value as part of its range (-1: as the knob), and how random.
+#define XXL_LOCK(X, N) \
+  X(LOCK##N##_STEP, "Lock " #N " Step", "STEP", 0, 32, 0, K_LOCKSTEP) \
+  X(LOCK##N##_TO, "Lock " #N " Knob", "KNOB", 0, 2000, 0, K_LOCKTO) \
+  X(LOCK##N##_VALUE, "Lock " #N " Value", "VALUE", -1, 1, -1, K_UNI) \
+  X(LOCK##N##_RANDOM, "Lock " #N " Random", "RANDOM", 0, 1, 0, K_UNI)
+#define XXL_LOCKS8(X, A, B, C, D, E, F, G, H) XXL_LOCK(X, A) XXL_LOCK(X, B) XXL_LOCK(X, C) XXL_LOCK(X, D) XXL_LOCK(X, E) XXL_LOCK(X, F) XXL_LOCK(X, G) XXL_LOCK(X, H)
+#define XXL_SEQ2(X) \
+  X(SEQ_BRANCH, "Seq Branches for random and drums", "BRANCHES", 0, 1, 0, K_ONOFF) \
+  X(KEYS_CHANCE, "Played notes Branch chance", "KEYS CHANCE", 0, 1, 0, K_UNI) \
+  X(KEYS_BRANCH, "Played notes Branch to", "KEYS TO", 0, 15, 8, K_VARY) \
+  X(SEQ_FOLLOW, "Seq Notes from", "NOTES FROM", 0, 7, 0, K_FOLLOW) \
+  XXL_LANES(X, 1) XXL_LANES(X, 2) XXL_LANES(X, 3) XXL_LANES(X, 4) XXL_LANES(X, 5) XXL_LANES(X, 6) XXL_LANES(X, 7) XXL_LANES(X, 8) \
+  XXL_LANES(X, 9) XXL_LANES(X, 10) XXL_LANES(X, 11) XXL_LANES(X, 12) XXL_LANES(X, 13) XXL_LANES(X, 14) XXL_LANES(X, 15) XXL_LANES(X, 16) \
+  XXL_LOCKS8(X, 1, 2, 3, 4, 5, 6, 7, 8) XXL_LOCKS8(X, 9, 10, 11, 12, 13, 14, 15, 16) \
+  XXL_LOCKS8(X, 17, 18, 19, 20, 21, 22, 23, 24) XXL_LOCKS8(X, 25, 26, 27, 28, 29, 30, 31, 32) \
+  XXL_LOCKS8(X, 33, 34, 35, 36, 37, 38, 39, 40) XXL_LOCKS8(X, 41, 42, 43, 44, 45, 46, 47, 48) \
+  XXL_LOCKS8(X, 49, 50, 51, 52, 53, 54, 55, 56) XXL_LOCKS8(X, 57, 58, 59, 60, 61, 62, 63, 64)
+
 enum Param {
 #define X(id, name, label, lo, hi, def, kind) id,
-  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X)
+  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X) XXL_SEQ2(X)
 #undef X
   NUM_PARAMS
 };
@@ -228,8 +255,12 @@ extern const ParamInfo kParams[NUM_PARAMS];
 enum Source {
   SRC_OFF, SRC_ENV1, SRC_ENV2, SRC_ENV3, SRC_MOD1, SRC_MOD2, SRC_VELOCITY, SRC_KEY,
   SRC_WHEEL, SRC_PRESSURE, SRC_FOLLOWER, SRC_RANDOM, SRC_OSC_A, SRC_OSC_B, NUM_SOURCES,
-  SRC_AUDIO_IN = NUM_SOURCES       // the audio input of the voice's channel. For the hardware, not selectable yet.
+  // From here on only for the slots of the matrix. These come from the sequencer of the part.
+  SRC_STEP_CV1 = NUM_SOURCES, SRC_STEP_CV2, SRC_STEP_GATE, SRC_STEP_RAMP, SRC_POSITION, SRC_BRANCH,
+  SRC_SEQ_RANDOM, SRC_SEQ_SLIDE, SRC_SEQ_NOTE, SRC_SEQ_VELOCITY, NUM_SLOT_SOURCES,
+  SRC_AUDIO_IN = 32                // the audio input of the voice's channel. For the hardware, not selectable yet.
 };
+const int kNumSeqSources = NUM_SLOT_SOURCES - SRC_STEP_CV1;
 
 // Parts. Parameters 0..kNumMain-1 are part 1 and the shared ones, in the order of version 0.1.
 // Parts 2 to 8 follow, each with only the parameters that belong to a part. Then the matrix of each part, the EQ bands of each part, and slots 9 to 16 of each part.
@@ -238,13 +269,13 @@ const int kNumParts = 8;
 const int kNumOld = VOICE_WHEEL + 1;                      // what a voice reads
 const int kNumMain = SLOT1_SRC;
 const int kNumSlots = 16, kSlotStride = SLOT2_SRC - SLOT1_SRC, kMatrixSize = VEQ_LOW_F - SLOT1_SRC;
-const int kVoiceEqSize = SLOT9_SRC - VEQ_LOW_F, kMoreSize = NUM_PARAMS - SLOT9_SRC;
+const int kVoiceEqSize = SLOT9_SRC - VEQ_LOW_F, kMoreSize = SEQ_BRANCH - SLOT9_SRC, kSeq2Size = NUM_PARAMS - SEQ_BRANCH;
 // The three parameters of a slot: source, destination, depth.
 inline int SlotParam(int slot) { return slot < 8 ? SLOT1_SRC + slot * kSlotStride : SLOT9_SRC + (slot - 8) * kSlotStride; }
 const int kPartSize = FX_DENSITY + (kNumMain - VOICE_MODE) - (PART_LEVEL - SEQ_PLAY);
-const int kNumHost = kNumMain + (kNumParts - 1) * kPartSize + kNumParts * (kMatrixSize + kVoiceEqSize + kMoreSize);
+const int kNumHost = kNumMain + (kNumParts - 1) * kPartSize + kNumParts * (kMatrixSize + kVoiceEqSize + kMoreSize + kSeq2Size);
 // A sound: what a voice reads, the matrix, and the bands of the voice EQ.
-const int kNumSound = kNumOld + NUM_PARAMS - SLOT1_SRC;
+const int kNumSound = kNumOld + SEQ_BRANCH - SLOT1_SRC;
 inline int SoundParam(int i) { return i < kNumOld ? i : SLOT1_SRC + i - kNumOld; }
 bool IsPartParam(int p);
 int HostIndex(int part, int p);                           // shared parameters are the same for all parts
@@ -253,14 +284,27 @@ float DefaultOf(int part, int p);
 
 // Offsets inside the repeated groups.
 const int kStepStride = STEP2_ON - STEP1_ON;
+const int kLaneStride = STEP2_CV1 - STEP1_CV1;
+const int kNumLocks = 64, kLockStride = LOCK2_STEP - LOCK1_STEP;
+enum { L_STEP, L_TO, L_VALUE, L_RANDOM };                 // of a lock, from LOCK1_STEP
 const int kOscStride = OSC_B_TUNE - OSC_A_TUNE;
 const int kEnvStride = ENV2_TYPE - ENV1_TYPE;
 const int kModStride = MOD2_RATE - MOD1_RATE;
 
-// What a slot of the matrix can move: a parameter of the voice, by this much at full depth.
+// What a slot of the matrix can move: a parameter, by this much at full depth. Those of the voice move in every voice by
+// itself. The others, IsShared, exist once: they follow the voice of the part that started last.
+enum { ALL_TRANSPOSE = -2, ALL_LENGTH = -3, ALL_VELOCITY = -4, ALL_CHANCE = -5 };      // instead of a parameter: added to every step
+inline bool IsShared(int p) { return p < -1 || (p >= FX_DENSITY && p != VOICE_GLIDE && !(p >= VEQ_LOW_F && p <= VEQ_HIGH_F)); }
 struct Destination { const char* name; short param; float amount; };
 extern const Destination kDestinations[];
 extern const int kNumDestinations;                        // new ones only at the end: their numbers are stored in songs
+
+enum Branch { B_REST, B_UP, B_DOWN, B_FIFTH, B_ROLL2, B_ROLL3, B_ACCENT, B_RANDOM, B_FIFTH_DOWN, B_ROLL4, B_SOFT, B_PLAY, B_KNOBS, kNumBranches };      // PLAY: the note only comes with the branch. KNOBS: the note does not change
+const int kNumEvery = 36;                                 // "1:2" = the first of two times round, up to 8:8
+void EveryOf(int i, int* which, int* of);
+bool IsLockable(int p);                                   // can a step have its own value for it?
+float LockedValue(int p, float place);                    // place: 0..1 of the range that is in use
+float TopOf(int p);                                       // the highest value that means something. max can leave room for later
 
 bool IsStepped(Kind k);                                   // whole-number parameters
 void FormatParam(int index, float value, char* text, size_t size);

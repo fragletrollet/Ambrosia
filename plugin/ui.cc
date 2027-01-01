@@ -42,8 +42,15 @@ static const Color kText = Shade(1), kDim = Shade(.64f), kLine = Shade(.48f);
 struct Page { const char* title; int p[4]; };
 enum Section { S_OSC_A, S_MUL, S_OSC_B, S_FILTER, S_AMP, S_ENV, S_MOD, S_FX, S_EQ, S_VOICES, S_SOUNDS, S_STEPS, S_BRANCH, S_RANDOM, S_DRUMS, S_PART, S_MIDI, S_MATRIX, NUM_SECTIONS };
 // The preset pages use the display knobs for other things than parameters.
-enum { NONE = -1, WHAT = -2, LIST = -3, BACK = -4, PLACE = -5, LETTER = -6, REPLACE = -7, FOLDER = -8, ROW = -9, FIXED = -10 };
+enum { NONE = -1, WHAT = -2, LIST = -3, BACK = -4, PLACE = -5, LETTER = -6, REPLACE = -7, FOLDER = -8, ROW = -9, FIXED = -10, NEW = -11,
+  // A modulation of any knob, kept in a free slot of the matrix. Minus the number of the destination.
+  MOVER = -1000, DEPTH = -2000,
+  // While a step is held: its own value for a knob, or its own randomness. Minus the number of the parameter.
+  LOCKV = -10000, LOCKR = -20000, CLEAR = -12 };
 static const char kLetters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_+&'()#";
+
+static const Page LANES = { "STEP", { STEP1_CV1, STEP1_CV2, STEP1_TRIG, STEP1_WHEN } };
+static const Page PLAYED = { "PLAYED NOTES", { KEYS_CHANCE, KEYS_BRANCH, RND_SPREAD, RND_SCALE } };
 
 // Pages of each section. Envelope, modulator and step entries are for number 1; the shown number is added.
 static const std::vector<Page> kPages[NUM_SECTIONS] = {
@@ -58,10 +65,10 @@ static const std::vector<Page> kPages[NUM_SECTIONS] = {
   { { "MASTER EQ", { EQ_LOW_F, EQ_LOMID_F, EQ_HIMID_F, EQ_HIGH_F } }, { "MASTER EQ", { EQ_LOMID_Q, EQ_HIMID_Q, EQ_ON, VOLUME } } },
   { { "VOICES", { VOICE_MODE, VOICE_COUNT, VOICE_DETUNE, VOICE_GLIDE } }, { "PLAYING", { VOICE_BEND, VOICE_WHEEL, NONE, NONE } } },
   { { "SAVE", { WHAT, PLACE, LETTER, REPLACE } }, { "LOAD", { WHAT, LIST, NONE, BACK } }, { "PRESET FOLDER", { FOLDER, NONE, NONE, NONE } } },
-  { { "STEP", { STEP1_NOTE, STEP1_VEL, STEP1_GATE, STEP1_ON } }, { "STEP", { STEP1_CHANCE, STEP1_BRANCH, NONE, NONE } }, { "SEQUENCE", { SEQ_LENGTH, SEQ_RATE, SEQ_SWING, SEQ_ROOT } }, { "SEQUENCE", { SEQ_KEYS, SEQ_CLOCK, NONE, NONE } } },
-  { { "BRANCH", { STEP1_CHANCE, STEP1_BRANCH, STEP1_NOTE, STEP1_VEL } } },
-  { { "RANDOM", { RND_LINES, RND_GATES, RND_GATE_BIAS, RND_WIDTH } }, { "RANDOM - NOTES", { RND_SCALE, RND_RANGE, SEQ_ROOT, SEQ_KEYS } }, { "RANDOM", { SEQ_CLOCK, NONE, NONE, NONE } } },
-  { { "DRUMS", { SEQ_RATE, SEQ_ROOT, SEQ_KEYS, SEQ_CLOCK } } },
+  { { "STEP", { STEP1_NOTE, STEP1_VEL, STEP1_GATE, STEP1_ON } }, { "STEP", { STEP1_CHANCE, STEP1_BRANCH, NONE, NONE } }, LANES, { "SEQUENCE", { SEQ_LENGTH, SEQ_RATE, SEQ_SWING, SEQ_ROOT } }, { "SEQUENCE", { SEQ_KEYS, SEQ_FOLLOW, SEQ_CLOCK, NONE } }, PLAYED },
+  { { "BRANCH", { STEP1_CHANCE, STEP1_BRANCH, STEP1_NOTE, STEP1_VEL } }, PLAYED },
+  { { "RANDOM", { RND_LINES, RND_GATES, RND_GATE_BIAS, RND_WIDTH } }, { "RANDOM - NOTES", { RND_SCALE, RND_RANGE, SEQ_ROOT, SEQ_KEYS } }, { "RANDOM", { SEQ_FOLLOW, SEQ_CLOCK, NONE, NONE } }, LANES, PLAYED },
+  { { "DRUMS", { SEQ_RATE, SEQ_ROOT, SEQ_KEYS, SEQ_CLOCK } }, LANES, PLAYED },
   { { "PART", { PART_LEVEL, VOICE_COUNT, PART_CHANNEL, NONE } } },
   { { "MIDI", { PART_CHANNEL, SEQ_KEYS, VOICE_BEND, VOICE_WHEEL } } },
   { { "MODULATION", { ROW, NONE, FIXED, NONE } } },      // see MatrixKnob
@@ -69,13 +76,13 @@ static const std::vector<Page> kPages[NUM_SECTIONS] = {
 
 // The modulation inputs: what feeds each of them, how much of it, and what they go to. Like a patch cable with an
 // attenuverter. SOURCE in a section shows and changes the first, the knobs themselves the second.
-struct Cable { int source, depth; Section section; const char* label; const char* to; };
+struct Cable { int source, depth; Section section; const char* label; const char* to; int moves; };
 static const Cable kCables[] = {
-  { OSC_A_TIMBRE_SRC, OSC_A_TIMBRE_MOD, S_OSC_A, "TIMBRE", "TIMBRE" }, { OSC_A_FM_SRC, OSC_A_FM, S_OSC_A, "FM", "FM" }, { OSC_A_MORPH_SRC, OSC_A_MORPH_MOD, S_OSC_A, "MORPH", "MORPH" },
-  { MUL_A_SRC, MUL_A_MOD, S_MUL, "A", "VCA A" }, { MUL_B_SRC, MUL_B_MOD, S_MUL, "B", "VCA B" }, { MUL_AB_SRC, MUL_AB_MOD, S_MUL, "RM", "VCA RM" }, { MUL_POST_SRC, MUL_POST_MOD, S_MUL, "POST", "VCA POST" },
-  { OSC_B_TIMBRE_SRC, OSC_B_TIMBRE_MOD, S_OSC_B, "TIMBRE", "TIMBRE" }, { OSC_B_FM_SRC, OSC_B_FM, S_OSC_B, "FM", "FM" }, { OSC_B_MORPH_SRC, OSC_B_MORPH_MOD, S_OSC_B, "MORPH", "MORPH" },
-  { FILTER_ENV_SRC, FILTER_ENV, S_FILTER, "ENV", "CUTOFF" }, { FILTER_MOD_SRC, FILTER_MOD, S_FILTER, "MOD", "CUTOFF" },
-  { AMP_ENV_SRC, AMP_ENV, S_AMP, "ENV", "LEVEL" }, { AMP_MOD_SRC, AMP_MOD, S_AMP, "MOD", "LEVEL" }, { AMP_PAN_SRC, AMP_PAN_MOD, S_AMP, "PAN", "PAN" },
+  { OSC_A_TIMBRE_SRC, OSC_A_TIMBRE_MOD, S_OSC_A, "TIMBRE", "TIMBRE", OSC_A_TIMBRE }, { OSC_A_FM_SRC, OSC_A_FM, S_OSC_A, "FM", "FM", OSC_A_TUNE }, { OSC_A_MORPH_SRC, OSC_A_MORPH_MOD, S_OSC_A, "MORPH", "MORPH", OSC_A_MORPH },
+  { MUL_A_SRC, MUL_A_MOD, S_MUL, "A", "VCA A", MUL_A }, { MUL_B_SRC, MUL_B_MOD, S_MUL, "B", "VCA B", MUL_B }, { MUL_AB_SRC, MUL_AB_MOD, S_MUL, "RM", "VCA RM", MUL_AB }, { MUL_POST_SRC, MUL_POST_MOD, S_MUL, "POST", "VCA POST", MUL_POST },
+  { OSC_B_TIMBRE_SRC, OSC_B_TIMBRE_MOD, S_OSC_B, "TIMBRE", "TIMBRE", OSC_B_TIMBRE }, { OSC_B_FM_SRC, OSC_B_FM, S_OSC_B, "FM", "FM", OSC_B_TUNE }, { OSC_B_MORPH_SRC, OSC_B_MORPH_MOD, S_OSC_B, "MORPH", "MORPH", OSC_B_MORPH },
+  { FILTER_ENV_SRC, FILTER_ENV, S_FILTER, "ENV", "CUTOFF", FILTER_FREQ }, { FILTER_MOD_SRC, FILTER_MOD, S_FILTER, "MOD", "CUTOFF", FILTER_FREQ },
+  { AMP_ENV_SRC, AMP_ENV, S_AMP, "ENV", "LEVEL", AMP_LEVEL }, { AMP_MOD_SRC, AMP_MOD, S_AMP, "MOD", "LEVEL", AMP_LEVEL }, { AMP_PAN_SRC, AMP_PAN_MOD, S_AMP, "PAN", "PAN", AMP_PAN },
 };
 
 struct Name { const char* name; int param; Section section; };
@@ -125,6 +132,7 @@ class XxlUi : public UI {
     if (o < 0) value_.all[i] = v;
     else if (o == 0) sounding_ = n;
     else if (o <= kNumParts) position_[o - 1] = n;
+    else if (o == kNumParts + 2) pressed_ = n;
     else { if (rec_ && n != last_key_) Record(n % 128); last_key_ = n; }
     repaint();
   }
@@ -142,27 +150,31 @@ class XxlUi : public UI {
     beginPath(); rect(0, 0, panel::kWidth, panel::kHeight);
     fillPaint(imagePattern(0, 0, panel::kWidth, panel::kHeight, 0, panel_, 1)); fill();
 
-    // Rings: all lit dots in one path.
+    // Rings: all lit dots in one path. While a step is held, the knobs that step has its own value for are the bright ones.
+    for (int own = hold_ < 0; own < 2; ++own) {
     beginPath();
     for (int i = 0; i < Count(panel::kKnobs); ++i) {
       const panel::Knob& k = panel::kKnobs[i];
-      const float n = Norm(KnobParam(i));
-      if (n < 0) continue;
+      const int p = KnobParam(i);
+      const float n = Norm(p);
+      if (n < 0 || (hold_ >= 0 && own != (p <= LOCKV && FindLock(p) >= 0))) continue;
+      const bool bipolar = (k.bipolar && p > LOCKR) || IsDepth(p);
       const int last = int(n * (k.leds - 1) + .5f), mid = (k.leds - 1) / 2;
-      const int a = IsSource(KnobParam(i)) ? last : k.bipolar ? std::min(mid, last) : 0, b = k.bipolar ? std::max(mid, last) : last;
+      const int a = IsSource(p) ? last : bipolar ? std::min(mid, last) : 0, b = IsSource(p) ? last : bipolar ? std::max(mid, last) : last;
       for (int j = a; j <= b; ++j) {
         const float t = (-135.0f + 270.0f * j / (k.leds - 1)) * float(M_PI) / 180;
         circle(k.x + k.ring * sinf(t), k.y - k.ring * cosf(t), .85f);
       }
     }
-    fillColor(kOrange); fill();
+    fillColor(own ? kOrange : Color(246, 190, 130)); fill();
+    }
 
     for (int i = 0; i < Count(panel::kSliders); ++i) {
       const panel::Spot& s = panel::kSliders[i];
-      const int p = Patch(Param(slider_[i]));
+      const int p = HeldKnob(Patch(slider_[i]));
       const float y = s.y + (.5f - Norm(p)) * panel::kTravel;
       Box(s.x - 2.4f, y - 1.7f, 4.8f, 3.4f, .6f, Color(43, 48, 52));
-      Box(s.x - 1.7f, y - .5f, 3.4f, 1, .4f, IsSource(p) ? kTeal : kRed);
+      Box(s.x - 1.7f, y - .5f, 3.4f, 1, .4f, IsSource(p) ? kTeal : hold_ >= 0 && !(p <= LOCKV && FindLock(p) >= 0) ? Color(120, 50, 50) : kRed);
     }
     Leds();
     for (int i = 0; i < Count(panel::kCaps); ++i) {
@@ -170,15 +182,16 @@ class XxlUi : public UI {
       if (!strncmp(n, "step ", 5)) StepCap(i, atoi(n + 5) - 1);
       const int mode = int(value_[SEQ_MODE]);
       if (!strcmp(n, "steps") && mode == 1) Cap(i, kOrange);
-      if (!strcmp(n, "random") && mode == 2) Cap(i, kTeal);
+      if (!strcmp(n, "random") && (hold_ >= 0 ? loose_ : mode == 2)) Cap(i, kTeal);
       if (!strcmp(n, "drums") && mode == 3) Cap(i, kPink);
-      if (!strcmp(n, "branch") && branch_) Cap(i, kAmber);
+      if (!strcmp(n, "branch") && (hold_ >= 0 ? side_ : Branches())) Cap(i, kAmber);
+      const int trig = hold_ >= 0 ? int(value_[STEP1_TRIG + hold_ * kLaneStride]) : value_[FX_SEED] > .5f || pressed_ & 1 ? 1 : 0;
       if (!strcmp(n, "part") && pick_) Cap(i, kTeal);
       if (!strcmp(n, "midi") && section_ == S_MIDI) Cap(i, kTeal);
       if (!strcmp(n, "play") && value_[SEQ_PLAY] > .5f) Cap(i, kTeal);
       if (!strcmp(n, "rec") && rec_) Cap(i, kRed);
-      if (!strcmp(n, "fx freeze") && value_[FX_FREEZE] > .5f) Cap(i, kTeal);
-      if (!strcmp(n, "fx seed") && value_[FX_SEED] > .5f) Cap(i, kOrange);
+      if (!strcmp(n, "fx freeze") && (hold_ >= 0 ? trig & 2 : value_[FX_FREEZE] > .5f || pressed_ & 2)) Cap(i, kTeal);
+      if (!strcmp(n, "fx seed") && trig & 1) Cap(i, kOrange);
       if (!strcmp(n, "shift") && fine_) Cap(i, kOrange);
       if (!strcmp(n, "voices") && section_ == S_VOICES) Cap(i, kTeal);
       if (!strcmp(n, "save") && section_ == S_SOUNDS) Cap(i, confirm_ ? kAmber : kTeal);
@@ -194,17 +207,24 @@ class XxlUi : public UI {
       return;
     }
     if (mode == 0) { if (sounding_ >> n & 1) Cap(i, kOrange); return; }
-    if (mode == 1) {
-      const int s = n * kStepStride;
-      if (value_[STEP1_ON + s] > .5f) Cap(i, branch_ ? (value_[STEP1_CHANCE + s] > 0 ? kAmber : Color(214, 190, 150)) : kOrange);
-      else if (n >= value_[SEQ_LENGTH]) Cap(i, Color(205, 208, 211));
-      if (n == step_ && (section_ == S_STEPS || section_ == S_BRANCH)) {
+    const int lane = Lane();
+    if (lane != NONE || mode == 1) {
+      const float v = lane == NONE ? 0 : value_[lane + n * Stride(lane)];
+      const bool on = mode != 1 || value_[STEP1_ON + n * kStepStride] > .5f;
+      if (lane >= STEP1_CV1) { if (fabsf(v) >= .005f) Cap(i, lane == STEP1_TRIG ? (v == 1 ? kOrange : v == 2 ? kTeal : kPink) : lane == STEP1_WHEN ? kAmber : v > 0 ? kOrange : kTeal); }
+      else if (lane == STEP1_CHANCE) { if (v > 0 || on) Cap(i, v > 0 ? kAmber : Color(214, 190, 150)); }
+      else if (on) Cap(i, kOrange);
+      if (n >= Steps() && !(mode == 1 && on)) Cap(i, Color(205, 208, 211));
+      if (n == step_ && lane != NONE && hold_ < 0) {
         beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y, 4.8f); strokeWidth(.6f); strokeColor(Color(43, 48, 52)); stroke();
       }
     }
+    if (HasLocks(n)) { beginPath(); circle(panel::kCaps[i].x + 3, panel::kCaps[i].y - 3, 1.25f); fillColor(kPink); fill(); strokeWidth(.35f); strokeColor(Color(255, 255, 255)); stroke(); }
     if (n == at) { beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y, 2.2f); fillColor(kTeal); fill(); }
+    if (n == hold_) { beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y, 5.0f); strokeWidth(1.1f); strokeColor(kPink); stroke(); }
   }
 
+  static const Color* SourceColour(int from) { return from == SRC_OFF ? NULL : from <= SRC_ENV3 ? &kTeal : from <= SRC_MOD2 ? &kPink : &kAmber; }
   void Leds() {
     int seen[9] = { 0 };
     for (int i = 0; i < Count(panel::kLeds); ++i) {
@@ -214,30 +234,31 @@ class XxlUi : public UI {
       const Section at = SourceSection(n);
       if (at != NUM_SECTIONS) { if (patch_ && section_ == at) c = &kTeal; }
       else if (const Cable* k = SourceLight(n)) {      // teal: envelope, pink: modulator, amber: played or heard
-        const int from = int(value_[k->source]);
-        if (from != SRC_OFF) c = from <= SRC_ENV3 ? &kTeal : from <= SRC_MOD2 ? &kPink : &kAmber;
+        const int from = int(See(k->source));
+        c = SourceColour(from);
       }
+      else if (const int d = KnobLight(n)) { const int slot = SlotOf(d); if (slot >= 0) c = SourceColour(int(value_[SlotParam(slot)])); }
       else if (IsModel(n)) {
-        const int m = int(value_[n[0] == 'A' ? OSC_A_MODEL : OSC_B_MODEL]);
+        const int m = int(See(n[0] == 'A' ? OSC_A_MODEL : OSC_B_MODEL));
         static const Color* bank[3] = { &kTeal, &kPink, &kAmber };
         if (seen[n[0] - 'A']++ == m % 8) c = bank[m / 8];
-      } else if (!strcmp(n, "amp type")) { if (seen[2]++ == int(value_[AMP_TYPE])) c = &kTeal; }
+      } else if (!strcmp(n, "amp type")) { if (seen[2]++ == int(See(AMP_TYPE))) c = &kTeal; }
       else if (!strcmp(n, "segment type")) {
         const int j = seen[3]++, e = env_ * kEnvStride;
         static const Color* type[3] = { &kTeal, &kAmber, &kPink };
-        if (value_[ENV1_TYPE + e] == 1 && j < value_[ENV1_COUNT + e]) c = type[int(value_[ENV1_SEG1 + e + 3 * j])];
+        if (See(ENV1_TYPE + e) == 1 && j < See(ENV1_COUNT + e)) c = type[int(See(ENV1_SEG1 + e + 3 * j))];
       }
       else if (!strcmp(n, "envelope number")) { const int from = Cabled(SRC_ENV1, 3); if (seen[4]++ == (from >= 0 ? from : env_)) c = &kTeal; }
-      else if (!strcmp(n, "envelope type")) { if (seen[5]++ == int(value_[ENV1_TYPE + env_ * kEnvStride])) c = &kTeal; }
+      else if (!strcmp(n, "envelope type")) { if (seen[5]++ == int(See(ENV1_TYPE + env_ * kEnvStride))) c = &kTeal; }
       else if (!strcmp(n, "mod")) {
         const int j = seen[6]++, m = mod_ * kModStride;
-        if (j == 0 && value_[MOD1_RANGE + m] > .5f) c = &kAmber;
-        if (j == 1 && value_[MOD1_CYCLE + m] > .5f) c = &kAmber;
+        if (j == 0 && See(MOD1_RANGE + m) > .5f) c = &kAmber;
+        if (j == 1 && See(MOD1_CYCLE + m) > .5f) c = &kAmber;
         const int from = Cabled(SRC_MOD1, 2);
         if (j == 2) c = (from >= 0 ? from : mod_) ? &kPink : &kTeal;
       }
       else if (!strcmp(n, "eq target")) { if (seen[8]++ == (voice_eq_ ? 0 : 1)) c = &kTeal; }
-      else if (!strcmp(n, "fx quality")) { if (seen[7]++ == int(value_[FX_QUALITY])) c = &kTeal; }
+      else if (!strcmp(n, "fx quality")) { if (seen[7]++ == int(See(FX_QUALITY))) c = &kTeal; }
       if (!c) continue;
       beginPath(); circle(s.x, s.y, 1.15f); fillColor(*c); fill();
     }
@@ -251,25 +272,31 @@ class XxlUi : public UI {
       Text(panel::kDisplayX, 135.0f + y, XXL_VERSION, 2.6f, kDim, ALIGN_CENTER, "600");
       return;
     }
+    if (hold_ >= 0) { HoldDisplay(x0, x1, y); return; }
     if (patch_) { PatchDisplay(x0, x1, y); return; }
     if (section_ == S_MATRIX) { MatrixDisplay(x0, x1, y); return; }
     if (section_ == S_SOUNDS) { PresetDisplay(x0, x1, y); return; }
     if (section_ == S_ENV || section_ == S_MOD) { CurveDisplay(x0, x1, y); return; }
     const std::vector<Page>& pages = kPages[section_];
     const Page& page = pages[page_ % pages.size()];
+    if (Lane() != NONE && (page.p[0] == STEP1_CV1 || page.p[0] == STEP1_CHANCE) && section_ != NUM_SECTIONS && !(section_ == S_STEPS && page.p[0] == STEP1_CHANCE)) { LaneDisplay(page, x0, x1, y); return; }
     char left[64], right[64] = "";
     if (section_ == S_ENV) snprintf(left, sizeof(left), "ENVELOPE %d", env_ + 1);
     else if (section_ == S_MOD) snprintf(left, sizeof(left), "MODULATOR %d", mod_ + 1);
     else if (section_ == S_EQ && voice_eq_) snprintf(left, sizeof(left), "VOICE EQ, PART %d", value_.part + 1);
     else if (section_ == S_PART) snprintf(left, sizeof(left), "PART %d", value_.part + 1);
-    else if (section_ == S_BRANCH || (section_ == S_STEPS && page.p[0] >= STEP1_ON)) snprintf(left, sizeof(left), "%s %d", page.title, step_ + 1);
+    else if (IsStep(page.p[0])) snprintf(left, sizeof(left), "%s %d", page.title, step_ + 1);
     else snprintf(left, sizeof(left), "%s", page.title);
     if (value_.part && section_ != S_PART && section_ != S_EQ) { char t[64]; snprintf(t, sizeof(t), "P%d  %.50s", value_.part + 1, left); snprintf(left, sizeof(left), "%s", t); }
     if (message_) snprintf(right, sizeof(right), "%s", message_);
     else if (const Cable* c = Find(shown_)) DescribeCable(c, right, sizeof(right));
     else if (shown_ >= 0) {
-      char v[32], l[32]; Describe(shown_, l, v);
-      snprintf(right, sizeof(right), "%s  %s", l, v);
+      char v[32], l[32], by[40]; Describe(shown_, l, v); MovedBy(shown_, by, sizeof(by));
+      snprintf(right, sizeof(right), "%s  %s%s", l, v, by);
+    } else if (const int d = Touched()) {       // it was turned while pressed
+      const int slot = SlotOf(d); char v[32] = "-", how[32] = "";
+      if (slot >= 0) { FormatParam(SLOT1_SRC, value_[SlotParam(slot)], v, 32); FormatParam(SLOT1_AMT, value_[SlotParam(slot) + 2], how, 32); }
+      snprintf(right, sizeof(right), "%s < %s  %s", kDestinations[d].name, v, how);
     } else if (section_ == S_OSC_A || section_ == S_OSC_B)
       snprintf(right, sizeof(right), "%s", kModelNames[int(value_[section_ == S_OSC_A ? OSC_A_MODEL : OSC_B_MODEL])]);
     Text(x0, 121.4f + y, left, 3.2f, kText, ALIGN_LEFT, "600");
@@ -289,8 +316,8 @@ class XxlUi : public UI {
   }
 
   void PatchDisplay(float x0, float x1, float y) {
-    char left[64], right[64] = "PAGE = ALL MODULATIONS", v[32];
-    const char* name = section_ == S_OSC_A ? "OSC A" : section_ == S_OSC_B ? "OSC B" : section_ == S_MUL ? "MIX / RM" : section_ == S_FILTER ? "FILTER" : "AMP";
+    char left[64], right[64] = "SOURCE AGAIN = LIST OF ALL", v[32];
+    const char* name = section_ == S_OSC_A ? "OSC A" : section_ == S_OSC_B ? "OSC B" : section_ == S_MUL ? "MIX / RM" : section_ == S_FILTER ? "FILTER" : section_ == S_AMP ? "AMP" : section_ == S_FX ? "EFFECTS" : voice_eq_ ? "VOICE EQ" : "MASTER EQ";
     if (value_.part) snprintf(left, sizeof(left), "P%d  %s", value_.part + 1, name); else snprintf(left, sizeof(left), "%s", name);
     const Cable* c = Find(shown_);
     if (message_) snprintf(right, sizeof(right), "%s", message_);
@@ -299,6 +326,17 @@ class XxlUi : public UI {
     Text(x0, 121.4f + y, left, 3.2f, kText, ALIGN_LEFT, "600");
     Text(x1, 121.4f + y, right, 3.2f, kText, ALIGN_RIGHT, "600");
     beginPath(); rect(x0, 123.5f + y, 73, .2f); fillColor(kLine); fill();
+    if (const int d = Touched()) {         // any other knob: what moves it, and how much
+      const int slot = SlotOf(d);
+      const float* const x = display_x_;
+      FormatParam(SLOT1_SRC, slot < 0 ? 0 : value_[SlotParam(slot)], v, 32);
+      Text(x[0], 128.3f + y, "KNOB", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[0], 133.8f + y, kDestinations[d].name, strlen(kDestinations[d].name) > 9 ? 2.2f : 3.0f, kText, ALIGN_CENTER, "600");
+      Text(x[1], 128.3f + y, "MOVED BY", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[1], 133.8f + y, slot < 0 ? "-" : v, strlen(v) > 9 ? 2.2f : 3.0f, kText, ALIGN_CENTER, "600");
+      FormatParam(SLOT1_AMT, slot < 0 ? 0 : value_[SlotParam(slot) + 2], v, 32);
+      Text(x[3], 128.3f + y, "HOW MUCH", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[3], 133.8f + y, slot < 0 ? "-" : v, 3.0f, kText, ALIGN_CENTER, "600");
+      return;
+    }
+    if (!Nth(section_, 0)) { Text(.5f * (x0 + x1), 131.0f + y, "TURN A KNOB TO PICK WHAT MOVES IT", 3.0f, kText, ALIGN_CENTER, "600"); return; }
     int col = 0;
     for (int i = 0; i < Count(panel::kKnobs); ++i) {
       if (strncmp(panel::kKnobs[i].name, "display", 7)) continue;
@@ -406,17 +444,67 @@ class XxlUi : public UI {
     if (p >= MOD1_RATE && p < MOD1_RATE + kModStride) return p + mod_ * kModStride;
     if (voice_eq_ && p >= EQ_LOW && p <= EQ_ON) return p == EQ_ON ? NONE : p < EQ_LOW_F ? p - EQ_LOW + VEQ_LOW : p - EQ_LOW_F + VEQ_LOW_F;
     if (p >= STEP1_ON && p < STEP1_ON + kStepStride) return p + step_ * kStepStride;
+    if (p >= STEP1_CV1 && p < STEP1_CV1 + kLaneStride) return p + step_ * kLaneStride;
     return p;
   }
   // ---- SOURCE: while it is on, the modulation knobs of its section choose the source instead of the depth ----
-  static bool IsSource(int p) { return p >= 0 && kParams[p].kind == K_SOURCE; }
+  static bool IsSource(int p) { return p >= 0 ? kParams[p].kind == K_SOURCE : p <= MOVER && p > DEPTH; }
+  static bool IsDepth(int p) { return p <= DEPTH && p > LOCKV; }
   static const Cable* Find(int p) { for (const Cable& c : kCables) if (p == c.source || p == c.depth) return &c; return NULL; }
   static const Cable* Nth(Section s, int n) { for (const Cable& c : kCables) if (c.section == s && !n--) return &c; return NULL; }
-  int Patch(int p) const { const Cable* c = patch_ && p >= 0 ? Find(p) : NULL; return c && c->section == section_ ? c->source : p; }
+  // Every other knob of the section chooses what moves it too, through a free slot.
+  int Patch(const Name* n) const {
+    const int p = Param(n), d = n ? DestOf(p) : 0;
+    if (d && drag_ == DEPTH - d) return drag_;
+    const Cable* c = Find(p);
+    if (c && moved_ && (drag_ == c->source || drag_ == c->depth) && press_right_) return drag_;
+    if (!patch_ || !n || n->section != section_) return p;
+    return c ? c->source : d && hold_ < 0 ? MOVER - d : p;
+  }
+  static int DestOf(int p) {            // the destination that is this knob, or 0
+    if (p == OSC_A_TUNE) p = OSC_A_FINE; else if (p == OSC_B_TUNE) p = OSC_B_FINE;
+    for (int i = 1; p >= 0 && i < kNumDestinations; ++i) if (kDestinations[i].param == p) return i;
+    return 0;
+  }
+  int SlotOf(int d) const {             // the first slot in use that moves it, or -1
+    for (int i = 0; i < kNumSlots; ++i) { const int s = SlotParam(i); if (value_[s] > .5f && int(value_[s + 1]) == d) return i; }
+    return -1;
+  }
+  int FreeSlot() {
+    for (int i = 0; i < kNumSlots; ++i) { const int s = SlotParam(i); if (value_[s] < .5f || value_[s + 1] < .5f) return i; }
+    Say("ALL 16 SLOTS ARE IN USE");
+    return -1;
+  }
+  int Touched() const { return shown_ <= LOCKV ? 0 : shown_ <= DEPTH ? DEPTH - shown_ : shown_ <= MOVER ? MOVER - shown_ : 0; }
+  void Put(int p, float v) { Edit(p, true); Set(p, v); Edit(p, false); }
+  // What moves knob d (place in the list of sources), or how much (0..100, 50 = nothing).
+  void Mover(int d, int source) {
+    int slot = SlotOf(d);
+    if (slot < 0 && (!source || (slot = FreeSlot()) < 0)) return;
+    const int s = SlotParam(slot);
+    if (!source) { Put(s + 2, 0); Put(s, 0); Put(s + 1, 0); return; }
+    if (int(value_[s + 1]) != d) { Put(s, 0); Put(s + 2, 0); Put(s + 1, float(d)); }
+    Put(s, float(source));
+  }
+  void Amount(int d, int place) {
+    if (SlotOf(d) < 0) Mover(d, SRC_MOD1);
+    const int slot = SlotOf(d);
+    if (slot >= 0) Put(SlotParam(slot) + 2, (place - 50) / 50.0f);
+  }
+  // "  < MOD 1, ENV 2": what moves this knob
+  void MovedBy(int p, char* text, int size) const {
+    int n = 0; char v[32]; std::string t;
+    auto Add = [&](int source) { if (n++ < 2) { FormatParam(SLOT1_SRC, float(source), v, 32); t += (t.empty() ? "  < " : ", ") + std::string(v); } };
+    for (const Cable& c : kCables) if (c.moves == p && int(value_[c.source]) != SRC_OFF && fabsf(value_[c.depth]) >= .005f) Add(int(value_[c.source]));
+    if (const int d = DestOf(p)) for (int i = 0; i < kNumSlots; ++i) { const int s = SlotParam(i); if (value_[s] > .5f && int(value_[s + 1]) == d && fabsf(value_[s + 2]) >= .005f) Add(int(value_[s])); }
+    if (n > 2) t += " +" + std::to_string(n - 2);
+    snprintf(text, size, "%s", t.c_str());
+  }
   // Which envelope or modulator feeds the input touched last, or -1.
   int Cabled(int first, int count) const {
     const Cable* c = patch_ ? Find(shown_) : NULL;
-    const int s = c ? int(value_[c->source]) - first : -1;
+    const int d = patch_ ? Touched() : 0, p = section_ == S_MATRIX ? row_ >= LOCKS ? int(NONE) : MatrixKnob(1) : c ? c->source : d && SlotOf(d) >= 0 ? SlotParam(SlotOf(d)) : NONE;
+    const int s = p >= 0 ? int(value_[p]) - first : -1;
     return s >= 0 && s < count ? s : -1;
   }
   static bool IsModel(const char* n) { return (n[0] == 'A' || n[0] == 'B') && !strncmp(n + 1, " model", 6); }
@@ -427,6 +515,11 @@ class XxlUi : public UI {
     for (const Name& k : kNames) if (!strncmp(k.name, n, end - n) && !k.name[end - n]) return Find(k.param);
     return NULL;
   }
+  int KnobLight(const char* n) const {                     // the same for a knob that has no depth knob of its own
+    const char* end = strstr(n, " source light");
+    if (end) for (const Name& k : kNames) if (!strncmp(k.name, n, end - n) && !k.name[end - n]) return DestOf(Shift(k.param));
+    return 0;
+  }
   // "ENV 1 > TIMBRE  +40 %"
   void DescribeCable(const Cable* c, char* text, int size) const {
     char v[32], d[32];
@@ -434,59 +527,61 @@ class XxlUi : public UI {
     snprintf(text, size, "%s > %s  %s", v, c->to, d);
   }
   static Section SourceSection(const char* n) {
-    static const struct { const char* name; Section s; } k[] = { { "A source", S_OSC_A }, { "mix source", S_MUL }, { "B source", S_OSC_B }, { "filter source", S_FILTER }, { "amp source", S_AMP } };
+    static const struct { const char* name; Section s; } k[] = { { "A source", S_OSC_A }, { "mix source", S_MUL }, { "B source", S_OSC_B }, { "filter source", S_FILTER }, { "amp source", S_AMP }, { "fx source", S_FX }, { "eq source", S_EQ } };
     for (const auto& i : k) if (!strcmp(n, i.name)) return i.s;
     return NUM_SECTIONS;
   }
   // The envelope and modulator buttons choose too: the first press picks number 1, the next ones go on from there.
   bool PickSource(int first, int count) {
     const Cable* c = patch_ ? Find(shown_) : NULL;
-    if (!c) return false;
-    const int now = int(value_[c->source]) - first;
-    const float v = float(first + (now >= 0 && now < count ? (now + 1) % count : 0));
-    Edit(c->source, true); Set(c->source, v); Edit(c->source, false);
+    const int d = patch_ ? Touched() : 0, p = section_ == S_MATRIX ? row_ >= LOCKS ? int(NONE) : MatrixKnob(1) : c ? c->source : NONE;
+    if (p < 0 && !d) return false;
+    const int now = (p >= 0 ? int(value_[p]) : SlotOf(d) >= 0 ? int(value_[SlotParam(SlotOf(d))]) : 0) - first;
+    const int v = first + (now >= 0 && now < count ? (now + 1) % count : 0);
+    if (p >= 0) Put(p, float(v)); else Mover(d, v);
     return true;
   }
-  // Click: on. Click again: off.
+  // Click: the knobs of the section choose sources. Again: the list of all modulations. Once more: off.
   void SourceButton(Section s) {
-    if (fine_ || shift_key_) { fine_ = false; OpenMatrix(s); return; }        // SHIFT + SOURCE
-    const bool off = patch_ && section_ == s;
-    section_ = s; page_ = 0; shown_ = NONE;
-    patch_ = !off;
-    if (patch_) shown_ = Nth(s, 0)->source;
+    if (section_ == S_MATRIX) { Show(s); shown_ = NONE; return; }
+    if (fine_ || shift_key_ || (patch_ && section_ == s)) { fine_ = false; OpenMatrix(s); return; }
+    section_ = s; page_ = 0; shown_ = NONE; patch_ = true;
+    if (Nth(s, 0)) shown_ = Nth(s, 0)->source;
   }
 
   int Param(const Name* n) const { return n ? Shift(n->param) : NONE; }
-  int KnobParam(int i) const {
+  int KnobParam(int i) const { return HeldKnob(PlainKnob(i)); }
+  int PlainKnob(int i) const {
     const char* n = panel::kKnobs[i].name;
     if (!strncmp(n, "display knob ", 13)) {
+      if (hold_ >= 0) return HoldKnob(n[13] - '1');
       if (section_ == S_MATRIX) return MatrixKnob(n[13] - '1');
+      if (patch_ && Touched()) return n[13] == '2' ? MOVER - Touched() : n[13] == '4' ? DEPTH - Touched() : NONE;
       if (patch_) { const Cable* c = Nth(section_, n[13] - '1'); return c ? c->source : NONE; }
       const int p = kPages[section_][page_ % kPages[section_].size()].p[n[13] - '1'];
       return p >= 0 ? Shift(p) : p;
     }
     if (SeqKnob(i)) {      // RATE SPREAD BIAS STEPS JITTER DEJA VU LENGTH / SWING MAP X MAP Y CHAOS FILL 1-3
-      static const int set[3][7] = { { SEQ_RATE, NONE, NONE, NONE, NONE, NONE, SEQ_LENGTH },
+      static const int set[3][7] = { { SEQ_RATE, RND_SPREAD, RND_BIAS, NONE, NONE, RND_DEJAVU, SEQ_LENGTH },
         { SEQ_RATE, RND_SPREAD, RND_BIAS, RND_STEPS, RND_JITTER, RND_DEJAVU, SEQ_LENGTH },
         { SEQ_SWING, DRUM_X, DRUM_Y, DRUM_CHAOS, DRUM_FILL1, DRUM_FILL2, DRUM_FILL3 } };
       int n = 0;
       for (int j = 0; j < i; ++j) n += SeqKnob(j);
       return set[std::max(0, int(value_[SEQ_MODE]) - 1)][n];
     }
-    return Patch(Param(knob_[i]));
+    return Patch(knob_[i]);
   }
   static bool SeqKnob(int i) { return !strncmp(panel::kKnobs[i].name, "random ", 7); }
-  Section SeqSection() const { const int m = int(value_[SEQ_MODE]); return m == 2 ? S_RANDOM : m == 3 ? S_DRUMS : branch_ ? S_BRANCH : S_STEPS; }
+  Section SeqSection() const { const int m = int(value_[SEQ_MODE]); return m && Branches() ? S_BRANCH : m == 2 ? S_RANDOM : m == 3 ? S_DRUMS : S_STEPS; }
+  // STEPS: BRANCH only changes what the step buttons show. RANDOM and DRUMS: it also lets the branches change the notes.
+  bool Branches() const { const int m = int(value_[SEQ_MODE]); return m == 1 ? branch_ : m > 1 && value_[SEQ_BRANCH] > .5f; }
   float Norm(int p) const {
+    if (Writes(p)) return std::max(0.0f, std::min(1.0f, drag_value_));
     if (p < NONE) return std::max(0, At(p)) / float(std::max(1, Items(p) - 1));
     return p < 0 ? -1.0f : (value_[p] - kParams[p].min) / (Top(p) - kParams[p].min);
   }
   // The ranges of the matrix leave room for later. Only what exists can be chosen.
-  static float Top(int p) {
-    if (p >= 0 && kParams[p].kind == K_SLOTSRC) return NUM_SOURCES - 1;
-    if (p >= 0 && kParams[p].kind == K_DEST) return float(kNumDestinations - 1);
-    return kParams[p].max;
-  }
+  static float Top(int p) { return TopOf(p); }
   // Name and value. The envelope controls mean different things in the three types.
   void Describe(int p, char* label, char* value) const {
     snprintf(label, 32, "%s", kParams[p].label);
@@ -535,6 +630,13 @@ class XxlUi : public UI {
     if (v == value_[p]) return;
     value_[p] = v;
     setParameterValue(HostIndex(value_.part, p), v);
+    // A new modulation is heard at once.
+    if (v > 0) for (int i = 0; i < kNumSlots; ++i) {
+      const int s = SlotParam(i);
+      if ((p != s && p != s + 1) || value_[s] < .5f || value_[s + 1] < .5f || value_[s + 2] != 0) continue;
+      const int to = kDestinations[int(value_[s + 1])].param;
+      SetHost(HostIndex(value_.part, s + 2), to == FX_SEED || to == FX_FREEZE ? 1.0f : .3f);
+    }
     if (p == VOICE_COUNT) ShareVoices();
   }
   void Edit(int p, bool on) { editParameter(uint32_t(HostIndex(value_.part, p)), on); }
@@ -558,50 +660,278 @@ class XxlUi : public UI {
     }
   }
   void Record(int note) {
+    if (value_[SEQ_MODE] != 1) return;
     const int s = step_ * kStepStride;
     SetHost(HostIndex(value_.part, STEP1_ON + s), 1);
     SetHost(HostIndex(value_.part, STEP1_NOTE + s), std::max(-36.0f, std::min(36.0f, note - value_[SEQ_ROOT])));
     step_ = (step_ + 1) % std::max(1, int(value_[SEQ_LENGTH]));
   }
   void SelectPart(int k) {
-    value_.part = k; pick_ = false; shown_ = NONE; section_ = S_PART; patch_ = false; page_ = 0;
+    LetGo(); value_.part = k; pick_ = false; shown_ = NONE; section_ = S_PART; patch_ = false; page_ = 0;
     if (value_[VOICE_COUNT] < .5f) message_ = "NO VOICES YET: TURN VOICES";
   }
-  void Step(int p) { Edit(p, true); Set(p, value_[p] >= kParams[p].max ? kParams[p].min : value_[p] + 1); Edit(p, false); shown_ = p; }
+  void Step(int p) { Pick(p, See(p) >= Top(p) ? kParams[p].min : See(p) + 1); }
+
+  // ---- a step is held: every knob, slider and button sets this step only ----
+  // RANDOM: how random they are here. BRANCH: what counts only when the branch of the step is taken.
+  static int Plain(int p) { return p >= STEP1_ON && p <= STEP16_BRANCH ? STEP1_ON + (p - STEP1_ON) % kStepStride : p; }
+  int HeldKnob(int p) const {
+    if (hold_ < 0 || p < 0 || !IsLockable(Plain(p))) return p;
+    return loose_ ? LOCKR - Plain(p) : p >= STEP1_ON && p <= STEP16_BRANCH ? p : LOCKV - p;
+  }
+  static int Target(int code) { return code <= LOCKR ? LOCKR - code : LOCKV - code; }
+  static int LockParam(int i) { return LOCK1_STEP + i * kLockStride; }
+  int FindLock(int code) const {
+    const int q = Target(code), i = LockAt(hold_ + 16 * side_, q);
+    return i >= 0 && (code <= LOCKR ? value_[LockParam(i) + L_RANDOM] > 0 : value_[LockParam(i) + L_VALUE] >= 0) ? i : -1;
+  }
+  int LockAt(int step, int q) const {        // step: 16 and up for the branch of a step
+    for (int i = 0; i < kNumLocks; ++i) { const int l = LockParam(i); if (int(value_[l + L_TO]) == q + 1 && int(value_[l]) == step + 1) return i; }
+    return -1;
+  }
+  bool HasLocks(int step) const {
+    for (int i = 0; i < kNumLocks; ++i) { const int l = LockParam(i); if (value_[l + L_TO] > .5f && value_[l] > .5f && (int(value_[l]) - 1) % 16 == step) return true; }
+    return value_[STEP1_TRIG + step * kLaneStride] > .5f;
+  }
+  static float Place(int q, float v) { return (v - kParams[q].min) / (Top(q) - kParams[q].min); }
+  // What a control shows now: the value of the step that is held, or the normal one.
+  float See(int p) const {
+    if (hold_ < 0 || !IsLockable(p)) return value_[p];
+    const int i = LockAt(hold_ + 16 * side_, p);
+    return i >= 0 && value_[LockParam(i) + L_VALUE] >= 0 ? LockedValue(p, value_[LockParam(i) + L_VALUE]) : value_[p];
+  }
+  // value or random below zero: as it was
+  void PutLock(int step, int q, float value, float random) {
+    int i = LockAt(step, q);
+    if (i < 0) {
+      for (i = 0; i < kNumLocks; ++i) if (value_[LockParam(i) + L_TO] < .5f || value_[LockParam(i)] < .5f) break;
+      if (i == kNumLocks) { Say("ALL 64 LOCKS ARE IN USE"); return; }
+      const int l = LockParam(i);
+      Put(l + L_VALUE, -1); Put(l + L_RANDOM, 0); Put(l + L_TO, float(q + 1)); Put(l, float(step + 1));
+    }
+    const int l = LockParam(i);
+    if (value >= 0) Put(l + L_VALUE, value);
+    if (random >= 0) Put(l + L_RANDOM, random);
+    if (value_[l + L_VALUE] < 0 && value_[l + L_RANDOM] <= 0) DropLock(i);
+  }
+  void DropLock(int i) { const int l = LockParam(i); Put(l, 0); Put(l + L_TO, 0); Put(l + L_VALUE, -1); Put(l + L_RANDOM, 0); }
+  void Unlock(int code) {
+    const int i = FindLock(code);
+    if (i < 0) return;
+    if (code <= LOCKR) PutLock(hold_ + 16 * side_, Target(code), -1, 0);
+    else { Put(LockParam(i) + L_VALUE, -1); if (value_[LockParam(i) + L_RANDOM] <= 0) DropLock(i); }
+    Say("LOCK REMOVED");
+  }
+  // A button has chosen value v.
+  void Pick(int p, float v) {
+    const int h = HeldKnob(p);
+    shown_ = h;
+    if (h == p) Put(p, v);
+    else if (h <= LOCKR) { const int i = FindLock(h); const float now = i < 0 ? 0 : value_[LockParam(i) + L_RANDOM]; PutLock(hold_ + 16 * side_, p, -1, now >= .99f ? 0 : now >= .5f ? 1 : now >= .25f ? .5f : .25f); }
+    else PutLock(hold_ + 16 * side_, p, Place(p, v), -1);
+  }
+  void Hold(int step) {
+    StopAdding();
+    hold_ = step_ = step; press_ = NONE; shown_ = NONE; message_ = NULL; patch_ = pick_ = false;
+  }
+  void LetGo() { if (hold_ < 0) return; hold_ = NONE; loose_ = side_ = false; shown_ = NONE; }
+  // BRANCH without changes of its own yet: those the step has become the change that the branch makes. First always, then turn CHANCE or EVERY.
+  void BranchHeld() {
+    side_ = !side_; shown_ = NONE;
+    const int s = hold_ * kStepStride, e = STEP1_EVERY + hold_ * kLaneStride;
+    if (!side_) return;
+    for (int i = 0; i < kNumLocks; ++i) if (int(value_[LockParam(i)]) == hold_ + 17 && value_[LockParam(i) + L_TO] > .5f) return;     // it has its own changes already
+    if (value_[STEP1_CHANCE + s] <= 0 && value_[e] < .5f) { Put(STEP1_CHANCE + s, 1); Put(STEP1_BRANCH + s, B_KNOBS); Say("NOW TURN CHANCE OR EVERY"); }
+    for (int i = 0; i < kNumLocks; ++i) { const int l = LockParam(i); if (int(value_[l]) == hold_ + 1 && value_[l + L_TO] > .5f) Put(l, float(hold_ + 17)); }
+    if (value_[STEP1_TRIG + hold_ * kLaneStride] > .5f) Put(STEP1_WHEN + hold_ * kLaneStride, 1);
+  }
+  void TrigHeld(int bit) {
+    const int t = STEP1_TRIG + hold_ * kLaneStride;
+    Put(t, float(int(value_[t]) ^ bit)); Put(STEP1_WHEN + hold_ * kLaneStride, side_ && value_[t] > .5f ? 1 : 0);
+    shown_ = t;
+  }
+  void ClearHeld() {
+    for (int i = 0; i < kNumLocks; ++i) { const int l = LockParam(i); if (value_[l] > .5f && (int(value_[l]) - 1) % 16 == hold_) DropLock(i); }
+    Put(STEP1_TRIG + hold_ * kLaneStride, 0); Put(STEP1_WHEN + hold_ * kLaneStride, 0);
+    Say("THE STEP IS CLEAN");
+  }
+  int HoldKnob(int k) const {
+    if (k == 3) return CLEAR;
+    if (side_) return k == 1 ? STEP1_EVERY + hold_ * kLaneStride : (k ? STEP1_BRANCH : STEP1_CHANCE) + hold_ * kStepStride;
+    const int p[3] = { STEP1_NOTE, STEP1_VEL, STEP1_GATE };
+    return loose_ || value_[SEQ_MODE] == 1 ? p[k] + hold_ * kStepStride : NONE;
+  }
+  void DescribeAs(int p, float v, char* label, char* value) const {       // as if the knob stood there
+    float& now = const_cast<XxlUi*>(this)->value_[p];
+    const float keep = now; now = v; Describe(p, label, value); now = keep;
+  }
+  // "Osc A Timbre  62 %", and "+/- 20 %" for the randomness
+  void DescribeLock(int q, float place, float random, char* text, int size) const {
+    char l[32], v[32], w[24] = "";
+    if (q >= STEP1_ON && q <= STEP16_BRANCH) { snprintf(l, 32, "%s", kParams[q].label); place = -1; }
+    else snprintf(l, 32, "%s", ShortName(q).c_str());
+    if (place >= 0) { char unused[32]; DescribeAs(q, LockedValue(q, place), unused, v); }
+    if (random > 0) snprintf(w, sizeof(w), "+/-%.0f %%", random * 100);
+    snprintf(text, size, "%s  %s%s%s", l, place >= 0 ? v : "", place >= 0 && random > 0 ? " " : "", w);
+  }
+  static std::string ShortName(int q) {
+    std::string t = kParams[q].name;
+    if (!t.compare(0, 4, "Osc ")) t.erase(0, 4);
+    if (!t.compare(0, 7, "Filter ")) t.erase(0, 7);
+    for (char& c : t) c = char(toupper(c));
+    return t;
+  }
+  void HoldDisplay(float x0, float x1, float y) {
+    char left[64], right[80], t[80], l[32], v[32];
+    snprintf(left, sizeof(left), "STEP %d%s%s", hold_ + 1, side_ ? "  IF BRANCH" : "", loose_ ? "  RANDOM" : "");
+    if (message_) snprintf(right, sizeof(right), "%s", message_);
+    else if (shown_ <= LOCKV) {
+      const int q = Target(shown_), i = FindLock(shown_);
+      if (shown_ <= LOCKR) { DescribeLock(q, -1, 0, t, sizeof(t)); snprintf(right, sizeof(right), "%.50s+/-%.0f %%", t, i < 0 ? 0 : 100 * value_[LockParam(i) + L_RANDOM]); }
+      else { DescribeLock(q, Place(q, See(q)), 0, t, sizeof(t)); snprintf(right, sizeof(right), "%s%s", t, i < 0 ? " (KNOB)" : ""); }
+    }
+    else if (shown_ >= 0) { Describe(shown_, l, v); snprintf(right, sizeof(right), "%s  %s", l, v); }
+    else snprintf(right, sizeof(right), loose_ ? "TURN = HOW RANDOM" : "TURN ANY KNOB");
+    Text(x0, 120.9f + y, left, 3.0f, kText, ALIGN_LEFT, "600");
+    Text(x1, 120.9f + y, right, 3.0f, kText, ALIGN_RIGHT, "600");
+    beginPath(); rect(x0, 122.0f + y, x1 - x0, .2f); fillColor(kLine); fill();
+    // What this step does differently.
+    int count = 0;
+    for (int i = 0; i < kNumLocks; ++i) {
+      const int p = LockParam(i);
+      if (int(value_[p]) != hold_ + 1 + 16 * side_ || value_[p + L_TO] < .5f) continue;
+      if (count < 6) { DescribeLock(int(value_[p + L_TO]) - 1, value_[p + L_VALUE], value_[p + L_RANDOM], t, sizeof(t)); HoldLine(count, t, x0, y); }
+      ++count;
+    }
+    const int trig = int(value_[STEP1_TRIG + hold_ * kLaneStride]);
+    if (trig && (value_[STEP1_WHEN + hold_ * kLaneStride] > .5f) == side_) { if (count < 6) HoldLine(count, trig == 1 ? "SEED" : trig == 2 ? "FREEZE" : "SEED + FREEZE", x0, y); ++count; }
+    if (!count) {
+      Text(.5f * (x0 + x1), 126.6f + y, side_ ? "TURN A KNOB: IT CHANGES WHEN THE BRANCH IS TAKEN" : loose_ ? "TURN A KNOB: HOW RANDOM IT IS ON THIS STEP" : "TURN A KNOB, PRESS A BUTTON: ONLY THIS STEP CHANGES", 2.5f, kText, ALIGN_CENTER, "600");
+      Text(.5f * (x0 + x1), 130.6f + y, "RANDOM = HOW RANDOM     BRANCH = WHEN     STEP = DONE", 2.3f, kDim, ALIGN_CENTER, "600");
+    }
+    if (count > 6) { snprintf(t, sizeof(t), "+%d", count - 6); Text(x1, 131.6f + y, t, 2.2f, kDim, ALIGN_RIGHT, "600"); }
+    beginPath(); rect(x0, 133.0f + y, x1 - x0, .15f); fillColor(kLine); fill();
+    for (int k = 0; k < 4; ++k) {
+      const int p = HoldKnob(k);
+      if (p == NONE || (p == CLEAR && !count)) continue;
+      if (p == CLEAR) snprintf(t, sizeof(t), "PRESS = CLEAR");
+      else if (loose_ && !side_) { const int i = FindLock(HeldKnob(p)); snprintf(t, sizeof(t), "%s +/-%.0f", kParams[p].label, i < 0 ? 0 : 100 * value_[LockParam(i) + L_RANDOM]); }
+      else { Describe(p, l, v); snprintf(t, sizeof(t), "%s %s", l, v); }
+      Text(display_x_[k], 136.1f + y, t, strlen(t) > 16 ? 1.9f : 2.3f, shown_ == HeldKnob(p) ? kText : kDim, ALIGN_CENTER, "600");
+    }
+  }
+  void HoldLine(int i, const char* t, float x0, float y) { Text(x0 + 24.6f * (i % 3), (i < 3 ? 126.6f : 131.0f) + y, t, strlen(t) > 19 ? 2.0f : 2.4f, kText, ALIGN_LEFT, "600"); }
+
+  // REC while the sequencer plays: a knob that is turned writes the steps that go by.
+  bool Writes(int p) const { return rec_ && hold_ < 0 && drag_ == p && moved_ && position_[value_.part] > 0 && p >= 0 && p < STEP1_ON && IsLockable(p); }
+
   // ---- the modulation matrix ----
-  // One list: first the cables of the panel that are in use, then the free slots. Rows 0 to 99 are in kCables, 100 and up slots.
+  // One list: NEW, then the cables of the panel that are in use, then the slots in use. Rows 0 to 99 are in kCables, 100 and up slots.
+  enum { ADD = 200, LOCKS = 300 };     // then the own values of the steps
   std::vector<int> Rows() const {
-    std::vector<int> r;
+    std::vector<int> r(1, int(ADD));
     for (int i = 0; i < Count(kCables); ++i)
       if (i == row_ || (int(value_[kCables[i].source]) != SRC_OFF && fabsf(value_[kCables[i].depth]) >= .005f)) r.push_back(i);
-    for (int i = 0; i < kNumSlots; ++i) r.push_back(100 + i);
+    for (int i = 0; i < kNumSlots; ++i) { const int s = SlotParam(i); if (100 + i == row_ || (value_[s] > .5f && value_[s + 1] > .5f)) r.push_back(100 + i); }
+    for (int step = 0; step < 32; ++step) for (int i = 0; i < kNumLocks; ++i) { const int l = LockParam(i); if (value_[l + L_TO] > .5f && int(value_[l]) == step % 2 * 16 + step / 2 + 1) r.push_back(LOCKS + i); }
     return r;
   }
   void OpenMatrix(Section from) {
-    row_ = -1;
-    const std::vector<int> r = Rows();
-    for (int i : r) if (row_ < 0 && i < 100 && kCables[i].section == from) row_ = i;       // start at the section of the button
-    if (row_ < 0) row_ = r[0];
+    row_ = ADD; adding_ = false;
+    LetGo();
     from_ = from; section_ = S_MATRIX; page_ = 0; patch_ = false; shown_ = NONE;
   }
   int MatrixKnob(int k) const {
     if (k == 0) return ROW;
+    if (row_ == ADD) return NEW;
+    if (row_ >= LOCKS) return k == 2 ? int(FIXED) : LockParam(row_ - LOCKS) + (k == 1 ? L_RANDOM : L_VALUE);
     if (row_ >= 100) return SlotParam(row_ - 100) + k - 1;
     const Cable& c = kCables[row_];
     return k == 1 ? c.source : k == 2 ? int(FIXED) : c.depth;
   }
+
+  // ---- a new modulation, one question at a time: touch the knob it should move, touch what moves it, set how much ----
+  void StartAdding() {
+    const int i = FreeSlot();
+    if (i < 0) return;
+    const int s = SlotParam(i);
+    Put(s, 0); Put(s + 1, 0); Put(s + 2, 0);
+    row_ = 100 + i; adding_ = true;
+  }
+  int Question() const { const int s = SlotParam(row_ - 100); return value_[s + 1] < .5f ? 1 : value_[s] < .5f ? 2 : 3; }
+  void StopAdding() {
+    if (!adding_) return;
+    adding_ = false;
+    if (row_ >= 100 && row_ < ADD && Question() < 3) { const int s = SlotParam(row_ - 100); Put(s, 0); Put(s + 1, 0); Put(s + 2, 0); row_ = ADD; }
+  }
+  // A click on the panel answers the question. Returns false where it means something else.
+  bool Answer(float x, float y) {
+    if (section_ != S_MATRIX || !adding_ || Question() > 2) return false;
+    const int q = Question(), s = SlotParam(row_ - 100);
+    int p = NONE; Section at = NUM_SECTIONS;
+    for (int i = 0; i < Count(panel::kKnobs); ++i) {
+      const panel::Knob& k = panel::kKnobs[i];
+      if (hypotf(x - k.x, y - k.y) >= k.radius + 1.0f) continue;
+      if (!strncmp(k.name, "display", 7)) return false;
+      p = KnobParam(i); at = SeqKnob(i) ? S_RANDOM : knob_[i] ? knob_[i]->section : NUM_SECTIONS;
+    }
+    for (int i = 0; i < Count(panel::kSliders); ++i) {
+      const panel::Spot& k = panel::kSliders[i];
+      if (fabsf(x - k.x) < 3.6f && fabsf(y - k.y) < .5f * panel::kTravel + 3) { p = Param(slider_[i]); at = slider_[i]->section; }
+    }
+    int cap = NONE;
+    for (int i = 0; i < Count(panel::kCaps); ++i) if (OnCap(x, y, panel::kCaps[i].name)) cap = i;
+    const char* n = cap == NONE ? "" : panel::kCaps[cap].name;
+    if (q == 1) {
+      if (!strcmp(n, "fx freeze")) p = FX_FREEZE;
+      if (!strcmp(n, "fx seed")) p = FX_SEED;
+      if (p == NONE) return false;
+      if (const int d = DestOf(p)) Put(s + 1, float(d)); else Say("THIS ONE CANNOT BE MOVED");
+      return true;
+    }
+    int from = at == S_ENV ? SRC_ENV1 + env_ : at == S_MOD ? SRC_MOD1 + mod_ : at == S_OSC_A ? SRC_OSC_A : at == S_OSC_B ? SRC_OSC_B : at == S_RANDOM ? SRC_SEQ_RANDOM : SRC_OFF;
+    if (!strncmp(n, "step", 4)) from = SRC_STEP_CV1;
+    if (!strcmp(n, "random")) from = SRC_SEQ_RANDOM;
+    if (!strcmp(n, "branch")) from = SRC_BRANCH;
+    if (from) Put(s, float(from)); else if (p != NONE) Say("TOUCH ENVELOPES, MODULATOR, OSC OR STEPS"); else return false;
+    return true;
+  }
+  void AddingDisplay(float x0, float x1, float y) {
+    const int q = Question(), s = SlotParam(row_ - 100);
+    char v[3][40];
+    FormatParam(s + 1, value_[s + 1], v[0], 40); FormatParam(s, value_[s], v[1], 40); FormatParam(s + 2, value_[s + 2], v[2], 40);
+    static const char* const ask[3] = { "TOUCH THE KNOB TO MOVE (OR TURN KNOB 3)", "TOUCH ENVELOPE, MODULATOR... (OR KNOB 2)", "TURN KNOB 4" };
+    static const char* const head[3] = { "1  MOVE", "2  WITH", "3  HOW MUCH" };
+    Text(x0 + 1, 120.9f + y, message_ ? message_ : "NEW MODULATION", 2.8f, kText, ALIGN_LEFT, "600");
+    Text(x1 - 1, 120.9f + y, q == 3 ? "PAGE = DONE" : "PAGE = CANCEL", 2.6f, kDim, ALIGN_RIGHT, "600");
+    beginPath(); rect(x0, 121.9f + y, x1 - x0, .2f); fillColor(kLine); fill();
+    for (int i = 0; i < 3; ++i) {
+      const float line = 122.8f + y + i * 4.5f;
+      const bool now = i == q - 1;
+      if (now) Box(x0, line, x1 - x0, 4.3f, .5f, kText);
+      const Color c = now ? Color(12, 12, 12) : i < q ? kText : kLine;
+      Text(x0 + 1, line + 3.2f, head[i], 2.9f, c, ALIGN_LEFT, "600");
+      if (i < q - 1 || q == 3) Text(x0 + 21, line + 3.2f, v[i], 2.9f, c, ALIGN_LEFT, "600");
+      if (now) Text(x1 - 1, line + 3.15f, ask[i], 2.4f, c, ALIGN_RIGHT, "600");
+    }
+  }
+
   void ClearRow() {
+    if (row_ == ADD) return;
+    if (row_ >= LOCKS) { DropLock(row_ - LOCKS); row_ = ADD; Say("LOCK REMOVED"); return; }
     for (int k = 1; k < 4; ++k) {
       const int p = MatrixKnob(k);
       if (p < 0 || (row_ < 100 && k == 1)) continue;      // a cable keeps its source, only the depth goes to zero
       Edit(p, true); Set(p, 0); Edit(p, false);
     }
-    Say(row_ < 100 ? "DEPTH IS ZERO" : "SLOT IS EMPTY");
+    Say(row_ < 100 ? "DEPTH IS ZERO" : "REMOVED");
+    row_ = ADD; adding_ = false;
   }
   enum { LINES = 5 };
   int FirstLine(int at, int count) const { return std::max(0, std::min(count - LINES, at - LINES / 2)); }
   static constexpr float kLineStep = 2.95f, kLineTop = 122.3f;
   void MatrixDisplay(float x0, float x1, float y) {
+    if (adding_) { AddingDisplay(x0, x1, y); return; }
     const float column[4] = { x0 + 1, display_x_[1] - 8, display_x_[2] - 8, x1 - 1 };
     char t[64], v[32];
     if (message_) { Text(x0, 120.6f + y, message_, 2.6f, kText, ALIGN_LEFT, "600"); }
@@ -620,6 +950,23 @@ class XxlUi : public UI {
       const bool chosen = i == at;
       if (chosen) Box(x0, line, x1 - x0, kLineStep, .4f, kText);
       const int r = rows[i];
+      if (r == ADD) {
+        int free = 0; for (int k = 0; k < kNumSlots; ++k) free += value_[SlotParam(k)] < .5f || value_[SlotParam(k) + 1] < .5f;
+        snprintf(t, sizeof(t), "%d FREE", free);
+        Text(column[0], base, chosen ? "+ NEW MODULATION:  PRESS KNOB 1, OR CLICK HERE" : "+ NEW MODULATION", 2.5f, chosen ? Color(12, 12, 12) : kText, ALIGN_LEFT, "600");
+        Text(column[3], base, t, 2.5f, chosen ? Color(12, 12, 12) : kDim, ALIGN_RIGHT, "600");
+        continue;
+      }
+      if (r >= LOCKS) {
+        const int l = LockParam(r - LOCKS), step = int(value_[l]) - 1, q = int(value_[l + L_TO]) - 1;
+        const Color c = chosen ? Color(12, 12, 12) : kText;
+        snprintf(t, sizeof(t), step > 15 ? "STEP %d IF" : "STEP %d", step % 16 + 1); Text(column[0], base, t, 2.5f, c, ALIGN_LEFT, "600");
+        if (value_[l + L_RANDOM] > 0) snprintf(t, sizeof(t), "RANDOM %.0f %%", 100 * value_[l + L_RANDOM]); else snprintf(t, sizeof(t), "LOCK");
+        Text(column[1], base, t, 2.5f, c, ALIGN_LEFT, "600");
+        Text(column[2], base, ShortName(q).c_str(), 2.5f, c, ALIGN_LEFT, "600");
+        if (value_[l + L_VALUE] >= 0) { char unused[32]; DescribeAs(q, LockedValue(q, value_[l + L_VALUE]), unused, v); Text(column[3], base, v, 2.5f, c, ALIGN_RIGHT, "600"); }
+        continue;
+      }
       const int source = r < 100 ? kCables[r].source : SlotParam(r - 100), depth = r < 100 ? kCables[r].depth : source + 2;
       const bool used = r < 100 || (value_[source] > .5f && value_[source + 1] > .5f && fabsf(value_[depth]) >= .005f);
       const Color c = chosen ? Color(12, 12, 12) : used ? kText : kLine;
@@ -647,7 +994,8 @@ class XxlUi : public UI {
     if (section_ != S_MATRIX || fabsf(x - panel::kDisplayX) > 37.5f || line < 0 || line >= LINES) return false;
     const std::vector<int> rows = Rows();
     const int i = FirstLine(At(ROW), int(rows.size())) + line;
-    if (i < int(rows.size())) row_ = rows[i];
+    if (adding_) return true;
+    if (i < int(rows.size())) { if (rows[i] == ADD) StartAdding(); else row_ = rows[i]; }
     return true;
   }
 
@@ -659,7 +1007,7 @@ class XxlUi : public UI {
   bool Naming() const { return section_ == S_SOUNDS && page_ == 0 && !patch_; }
   void OpenPresets(int page) {
     ReleaseAll();
-    section_ = S_SOUNDS; patch_ = pick_ = false; page_ = page; shown_ = NONE;
+    LetGo(); section_ = S_SOUNDS; patch_ = pick_ = false; page_ = page; shown_ = NONE;
     Refresh();
   }
   void Refresh() {
@@ -685,6 +1033,10 @@ class XxlUi : public UI {
   int Mine(const std::string& name) const { for (size_t i = 0; i < mine_.size(); ++i) if (SameName(mine_[i], name)) return int(i); return -1; }
 
   int Items(int p) const {
+    if (p <= LOCKR) return 101;
+    if (p <= LOCKV) { const int q = Target(p); return IsStepped(kParams[q].kind) ? int(Top(q) - kParams[q].min) + 1 : 1001; }
+    if (p <= DEPTH) return 101;
+    if (p <= MOVER) return NUM_SLOT_SOURCES;
     switch (p) {
       case WHAT: return 2;
       case LIST: return int(mine_.size()) + (setups_ ? kNumSetups - 1 : kNumPresets);
@@ -697,6 +1049,15 @@ class XxlUi : public UI {
     return 1;
   }
   int At(int p) const {
+    if (p <= LOCKV) {
+      const int i = FindLock(p), q = Target(p);
+      if (p <= LOCKR) return i < 0 ? 0 : int(lrintf(100 * value_[LockParam(i) + L_RANDOM]));
+      return int(lrintf(Place(q, See(q)) * (Items(p) - 1)));
+    }
+    if (p <= MOVER) {
+      const int slot = SlotOf(p <= DEPTH ? DEPTH - p : MOVER - p);
+      return p <= DEPTH ? slot < 0 ? 50 : int(lrintf(50 + 50 * value_[SlotParam(slot) + 2])) : slot < 0 ? 0 : int(value_[SlotParam(slot)]);
+    }
     switch (p) {
       case WHAT: return setups_;
       case LIST: return item_;
@@ -711,9 +1072,13 @@ class XxlUi : public UI {
   void Choose(int p, int i) {
     i = std::max(0, std::min(Items(p) - 1, i));
     confirm_ = false;
+    if (p == NEW) { StartAdding(); return; }
     if (i == At(p) && p != FIXED) return;
+    if (p <= LOCKV) { const float x = i / float(Items(p) - 1); PutLock(hold_ + 16 * side_, Target(p), p <= LOCKR ? -1 : x, p <= LOCKR ? x : -1); return; }
+    if (p <= DEPTH) { Amount(DEPTH - p, i); return; }
+    if (p <= MOVER) { Mover(MOVER - p, i); return; }
     switch (p) {
-      case ROW: row_ = Rows()[i]; break;
+      case ROW: if (!adding_) row_ = Rows()[i]; break;
       case FIXED: Say("THIS KNOB'S TARGET IS FIXED"); break;
       case WHAT: setups_ = i; Refresh(); break;
       case LIST: item_ = i; if (!setups_ || drag_ == NONE) LoadItem(); break;        // a dragged setup waits for the release
@@ -728,7 +1093,10 @@ class XxlUi : public UI {
     }
   }
   void Click(int p) {             // the knob is pressed, not turned
-    if (p == WHAT) Choose(p, !setups_);
+    if (p == CLEAR) ClearHeld();
+    else if (p == NEW || (p == ROW && row_ == ADD)) StartAdding();
+    else if (p <= MOVER && p > DEPTH) Mover(MOVER - p, (At(p) + 1) % NUM_SLOT_SOURCES);
+    else if (p == WHAT) Choose(p, !setups_);
     else if (p == LIST && item_ >= 0) LoadItem();
     else if (p == BACK) Back();
     else if (p == PLACE) Choose(p, (place_ + 1) % std::min(kMaxName, int(name_.size()) + 1));
@@ -933,20 +1301,23 @@ class XxlUi : public UI {
   int Hit(float x, float y, Section* s, bool* slider) const {
     *slider = false;
     for (const panel::Spot& k : panel::kLeds)      // a source light can be turned like a knob
-      if (const Cable* c = hypotf(x - k.x, y - k.y) < 1.7f ? SourceLight(k.name) : NULL) { *s = c->section; return c->source; }
+      if (const Cable* c = hypotf(x - k.x, y - k.y) < 1.7f ? SourceLight(k.name) : NULL) { *s = c->section; return HeldKnob(c->source); }
+    for (const panel::Spot& k : panel::kLeds)
+      if (const int d = hypotf(x - k.x, y - k.y) < 1.7f ? KnobLight(k.name) : 0) { *s = k.name[0] == 'e' ? S_EQ : S_FX; return MOVER - d; }
     for (int i = 0; i < Count(panel::kKnobs); ++i) {
       const panel::Knob& k = panel::kKnobs[i];
       if (hypotf(x - k.x, y - k.y) < k.radius + 1.0f) { *s = SeqKnob(i) || (knob_[i] && knob_[i]->param == SEQ_TEMPO) ? SeqSection() : knob_[i] ? knob_[i]->section : section_; return KnobParam(i); }
     }
     for (int i = 0; i < Count(panel::kSliders); ++i) {
       const panel::Spot& k = panel::kSliders[i];
-      if (fabsf(x - k.x) < 3.6f && fabsf(y - k.y) < .5f * panel::kTravel + 3) { *slider = true; *s = slider_[i]->section; return Patch(Param(slider_[i])); }
+      if (fabsf(x - k.x) < 3.6f && fabsf(y - k.y) < .5f * panel::kTravel + 3) { *slider = true; *s = slider_[i]->section; return HeldKnob(Patch(slider_[i])); }
     }
     return NONE;
   }
   // Another section leaves SOURCE, but its lights stay.
   void Hello() { if (hello_until_) { hello_until_ = 0; repaint(); } }
-  void Show(Section s) { if (s != section_) { section_ = s; page_ = 0; patch_ = false; } }
+  void Touch(int p) { shown_ = p; if (p >= STEP1_CV1 && p <= STEP16_WHEN) lane_ = STEP1_CV1 + (p - STEP1_CV1) % kLaneStride; }
+  void Show(Section s) { StopAdding(); if (s != section_) { section_ = s; page_ = 0; patch_ = false; } }
 
   bool onMouse(const MouseEvent& ev) override {
     if (ev.press) Hello();
@@ -956,7 +1327,12 @@ class XxlUi : public UI {
       if (mouse_key_ != NONE) { Release(mouse_key_); mouse_key_ = NONE; repaint(); return true; }
       if (press_ >= 0) {          // a step button: a click switches, a drag has changed the value
         if (step_drag_ != NONE) Edit(step_drag_, false);
-        else if (branch_) { const int c = STEP1_CHANCE + press_ * kStepStride; Edit(c, true); Set(c, value_[c] > 0 ? 0 : .5f); Edit(c, false); shown_ = c; }
+        else if (press_lane_ != STEP1_NOTE) {
+          const int c = press_lane_ + press_ * Stride(press_lane_);
+          if (press_lane_ == STEP1_CHANCE) Put(c, value_[c] > 0 ? 0 : .5f);
+          else if (press_lane_ >= STEP1_TRIG) Put(c, value_[c] >= Top(c) ? 0 : value_[c] + 1);      // the CV lanes are only dragged
+          shown_ = c;
+        }
         else { const int o = STEP1_ON + press_ * kStepStride; Edit(o, true); Set(o, value_[o] > .5f ? 0 : 1); Edit(o, false); }
         press_ = step_drag_ = NONE;
         repaint();
@@ -966,28 +1342,44 @@ class XxlUi : public UI {
       const int p = drag_;
       drag_ = NONE;
       if (p >= 0) Edit(p, false);
+      if (waiting_ && !moved_) {        // pressed, not turned
+        if (pressed_from_ >= 0) { Put(pressed_from_, kParams[pressed_from_].def); shown_ = pressed_from_; }
+        waiting_ = false; repaint(); return true;
+      }
+      waiting_ = false;
+      if (p >= 0) {}
       else {
         if (!moved_) Click(p); else if (p == LIST && setups_ && item_ != drag_item_ && item_ >= 0) LoadItem();
         repaint();
       }
       return true;
     }
-    if (ev.button != 1 && ev.button != 3) return false;
+    if (ev.button != kMouseButtonLeft && ev.button != kMouseButtonRight) return false;
     message_ = NULL; saved_until_ = 0;
+    if (Answer(x, y)) { repaint(); return true; }
     Section s = section_; bool slider;
-    const int p = Hit(x, y, &s, &slider);
+    int p = Hit(x, y, &s, &slider);
+    // The right button, or Ctrl, is the knob pressed: turned like that it sets the modulation, without turning it is the normal value again.
+    press_right_ = ev.button == kMouseButtonRight || ev.mod & kModifierControl;
+    pressed_from_ = p;
     if (p != NONE) {
       Show(s);
       const uint32_t now = ev.time;
       const bool twice = p == last_click_ && now - last_time_ < 400;
       last_click_ = p; last_time_ = now;
-      shown_ = p;
-      if (p == ROW && (twice || ev.button == 3)) ClearRow();
-      else if (p >= 0 && (twice || ev.button == 3)) {     // a press of the knob: back to the default
-        Edit(p, true); Set(p, kParams[p].def); Edit(p, false);
-      } else {
+      Touch(p);
+      const Cable* const cable = Find(p);
+      const int d = p >= 0 && section_ != S_MATRIX ? DestOf(p) : 0;
+      if (p <= LOCKV) { if (twice || press_right_) { Unlock(p); repaint(); return true; } }
+      if (p == ROW && (twice || press_right_)) ClearRow();
+      else if (p <= MOVER && p > LOCKV && twice) { Mover(p <= DEPTH ? DEPTH - p : MOVER - p, 0); Say("REMOVED"); }
+      else if (p >= 0 && (twice || (press_right_ && !cable && !d))) Put(p, kParams[p].def);
+      else {
+        if (press_right_) p = p >= 0 ? cable ? p == cable->depth ? cable->source : cable->depth : DEPTH - d : p <= MOVER && p > DEPTH ? DEPTH - (MOVER - p) : p;
+        waiting_ = press_right_ && p != pressed_from_;
         drag_ = p; drag_y_ = ev.pos.getY(); drag_slider_ = slider; moved_ = false; drag_item_ = item_;
         drag_value_ = Norm(p);
+        if (!waiting_) shown_ = p;
         if (p >= 0) Edit(p, true);
       }
       repaint();
@@ -995,7 +1387,7 @@ class XxlUi : public UI {
     }
     if (!OnCap(x, y, "save")) confirm_ = false;
     if (ClickLine(x, y)) { repaint(); return true; }
-    press_y_ = ev.pos.getY(); press_right_ = ev.button == 3; shift_key_ = ev.mod & kModifierShift;
+    press_y_ = ev.pos.getY(); shift_key_ = ev.mod & kModifierShift;
     if (Button(x, y)) { repaint(); return true; }
     return false;
   }
@@ -1015,7 +1407,7 @@ class XxlUi : public UI {
       if (fabsf(y - s.y) > 2.6f || fabsf(x - s.x) > 6) continue;
       const int bank = x < s.x - 1.3f ? 0 : x > s.x + 1.3f ? 1 : 2, p = s.name[0] == 'A' ? OSC_A_MODEL : OSC_B_MODEL;
       Show(s.name[0] == 'A' ? S_OSC_A : S_OSC_B); shown_ = p;
-      Edit(p, true); Set(p, bank * 8 + row); Edit(p, false);
+      Pick(p, float(bank * 8 + row));
       return true;
     }
     for (const panel::Spot& b : panel::kButtons) {
@@ -1025,10 +1417,10 @@ class XxlUi : public UI {
       if (from != NUM_SECTIONS) SourceButton(from);
       else if (n.compare(1, 6, " model") == 0) {
         // Left: next model of the teal bank. Right: through the pink and the amber bank.
-        const int p = n[0] == 'A' ? OSC_A_MODEL : OSC_B_MODEL, now = int(value_[p]);
+        const int p = n[0] == 'A' ? OSC_A_MODEL : OSC_B_MODEL, now = int(See(p));
         const bool left = n.find("1-8") != std::string::npos;
         Show(n[0] == 'A' ? S_OSC_A : S_OSC_B); shown_ = p;
-        Edit(p, true); Set(p, left ? (now < 8 ? (now + 1) % 8 : 0) : (now >= 8 && now < 23 ? now + 1 : 8)); Edit(p, false);
+        Pick(p, float(left ? (now < 8 ? (now + 1) % 8 : 0) : (now >= 8 && now < 23 ? now + 1 : 8)));
       }
       else if (n == "amp behaviour") { Show(S_AMP); Step(AMP_TYPE); }
       else if (n == "envelope select" && PickSource(SRC_ENV1, 3)) {}
@@ -1037,7 +1429,7 @@ class XxlUi : public UI {
       else if (n == "envelope type") { Show(S_ENV); Step(ENV1_TYPE + e); }
       else if (n.compare(0, 8, "segment ") == 0) {
         Show(S_ENV);
-        if (value_[ENV1_TYPE + e] == 1) Step(ENV1_SEG1 + e + 3 * (n[8] - '1')); else message_ = "SEGMENT TYPES: STAGES ONLY";
+        if (See(ENV1_TYPE + e) == 1) Step(ENV1_SEG1 + e + 3 * (n[8] - '1')); else message_ = "SEGMENT TYPES: STAGES ONLY";
       }
       else if (n == "mod range") { Show(S_MOD); Step(MOD1_RANGE + m); }
       else if (n == "mod cycle") { Show(S_MOD); Step(MOD1_CYCLE + m); }
@@ -1049,10 +1441,18 @@ class XxlUi : public UI {
     for (const panel::Spot& b : panel::kCaps) {
       if (hypotf(x - b.x, y - b.y) > 5.2f) continue;
       const std::string n = b.name;
+      if (hold_ >= 0) {
+        if (n == "fx freeze") { TrigHeld(2); return true; }
+        if (n == "fx seed") { TrigHeld(1); return true; }
+        if (n == "random") { loose_ = !loose_; shown_ = NONE; return true; }
+        if (n == "branch") { BranchHeld(); return true; }
+        if (n == "page") { LetGo(); return true; }
+        if (n.compare(0, 5, "step ") && n != "shift" && n != "play" && n != "stop" && n != "rec") LetGo();
+      }
       if (n == "fx freeze") { Show(S_FX); Step(FX_FREEZE); }
       else if (n == "fx seed") { Show(S_FX); shown_ = FX_SEED; seed_down_ = true; seed_runs_ = false; seed_time_ = Clock(); Edit(FX_SEED, true); Set(FX_SEED, 1); }
       else if (n == "shift") { fine_ = !fine_; message_ = fine_ ? "FINE STEPS ON" : "FINE STEPS OFF"; }
-      else if (n == "page") { if (patch_) { OpenMatrix(section_); return true; } else if (section_ == S_MATRIX) { Show(from_); } else if (section_ == S_SOUNDS) OpenPresets((page_ + 1) % 3); else page_ = (page_ + 1) % int(kPages[section_].size()); shown_ = NONE; }
+      else if (n == "page") { if (patch_) { OpenMatrix(section_); return true; } else if (section_ == S_MATRIX) { if (adding_) StopAdding(); else Show(from_); } else if (section_ == S_SOUNDS) OpenPresets((page_ + 1) % 3); else page_ = (page_ + 1) % int(kPages[section_].size()); shown_ = NONE; lane_ = NONE; }
       else if (n == "save") { if (Naming()) Save(); else OpenPresets(0); }
       else if (n == "voices") { Show(S_VOICES); shown_ = NONE; }
       else if (n.compare(0, 5, "step ") == 0) StepButton(atoi(n.c_str() + 5) - 1);
@@ -1060,8 +1460,13 @@ class XxlUi : public UI {
       else if (n == "random") Mode(2);
       else if (n == "drums") Mode(3);
       else if (n == "branch") {
-        branch_ = !branch_; shown_ = NONE;
-        if (value_[SEQ_MODE] == 1) Show(SeqSection()); else if (branch_) message_ = "BRANCHES WORK ON STEPS";
+        const int mode = int(value_[SEQ_MODE]);
+        shown_ = NONE;
+        if (!mode) { Show(S_BRANCH); patch_ = false; page_ = 1; }          // without a sequencer: the branch for played notes
+        else {
+          if (mode == 1) branch_ = !branch_; else SetHost(HostIndex(value_.part, SEQ_BRANCH), Branches() ? 0 : 1);
+          Show(SeqSection()); page_ = 0;
+        }
       }
       else if (n == "part") { pick_ = !pick_; Show(S_PART); shown_ = NONE; if (pick_) message_ = "CHOOSE WITH 1 TO 8"; }
       else if (n == "midi") { Show(S_MIDI); shown_ = NONE; }
@@ -1072,7 +1477,7 @@ class XxlUi : public UI {
       else if (n == "stop") { SetHost(SEQ_PLAY, 0); rec_ = false; }
       else if (n == "rec") {
         rec_ = !rec_;
-        if (rec_) { if (value_[SEQ_MODE] != 1) SetHost(HostIndex(value_.part, SEQ_MODE), 1); Show(S_STEPS); shown_ = NONE; step_ = 0; message_ = "PLAY NOTES INTO THE STEPS"; }
+        if (rec_) { if (value_[SEQ_MODE] < 1) SetHost(HostIndex(value_.part, SEQ_MODE), 1); Show(SeqSection()); shown_ = NONE; step_ = 0; message_ = value_[SEQ_MODE] == 1 ? "PLAY NOTES, TURN KNOBS" : "TURN KNOBS: THE STEPS KEEP IT"; }
       }
       return true;
     }
@@ -1095,22 +1500,70 @@ class XxlUi : public UI {
       Press(mouse_key_, 12 * (octave_ + n / 7) + white[n % 7]);
       return;
     }
-    if (value_[SEQ_MODE] != 1) { message_ = "PRESS STEPS FIRST"; return; }
+    // Held: the next step, or the same one to let go. RANDOM and DRUMS have nothing else to set on a step, so a click holds it.
+    if (hold_ == n) { LetGo(); return; }
+    if (hold_ >= 0 || press_right_ || (Lane() == NONE && value_[SEQ_MODE] > 1 && !Branches())) { Hold(n); return; }
+    press_time_ = Clock();
     step_ = n;
-    Show(branch_ ? S_BRANCH : S_STEPS);
-    if (branch_ ? false : page_ > 1) page_ = 0;
-    shown_ = (branch_ ? STEP1_CHANCE : STEP1_NOTE) + n * kStepStride;
+    if (Lane() == NONE) { Show(SeqSection()); page_ = 0; }
+    press_lane_ = Lane();
+    shown_ = press_lane_ + n * Stride(press_lane_);
     if (!press_right_) press_ = n;
   }
+  // ---- what the step buttons set: the notes, the chance of a branch, or one of the lanes ----
+  static bool IsStep(int p) { return (p >= STEP1_ON && p <= STEP16_BRANCH) || (p >= STEP1_CV1 && p <= STEP16_WHEN); }
+  static int Stride(int p) { return p >= STEP1_CV1 ? kLaneStride : kStepStride; }
+  int Steps() const { return value_[SEQ_MODE] == 3 ? 16 : int(value_[SEQ_LENGTH]); }
+  int Lane() const {               // a parameter of step 1, or NONE while the display shows something else
+    const int mode = int(value_[SEQ_MODE]), p = kPages[section_][page_ % kPages[section_].size()].p[0];
+    if (!mode || patch_ || !IsStep(p)) return NONE;
+    if (p == STEP1_CV1) return lane_ >= STEP1_CV1 && lane_ <= STEP1_WHEN ? lane_ : p;
+    return section_ == S_BRANCH || p == STEP1_CHANCE ? STEP1_CHANCE : STEP1_NOTE;
+  }
+  // Sixteen columns: one lane as a picture, with the four display knobs below.
+  void LaneDisplay(const Page& page, float x0, float x1, float y) {
+    const int lane = Lane(), now = position_[value_.part] - 1, count = Steps();
+    char left[64], right[64] = "", l[32], v[32], t[64], part[8] = "";
+    if (value_.part) snprintf(part, sizeof(part), "P%d  ", value_.part + 1);
+    Describe(lane + step_ * Stride(lane), l, v);
+    snprintf(left, sizeof(left), "%sSTEP %d", part, step_ + 1);
+    if (message_) snprintf(right, sizeof(right), "%s", message_); else snprintf(right, sizeof(right), "%s  %s", lane == STEP1_CHANCE ? "BRANCH CHANCE" : l, v);
+    if (!message_ && shown_ >= 0 && !IsStep(shown_)) { Describe(shown_, l, v); snprintf(right, sizeof(right), "%s  %s", l, v); }
+    Text(x0, 120.9f + y, left, 3.0f, kText, ALIGN_LEFT, "600");
+    Text(x1, 120.9f + y, right, 3.0f, kText, ALIGN_RIGHT, "600");
+    const float w = (x1 - x0) / 16, top = 122.6f + y, h = 9.4f, middle = lane == STEP1_CHANCE ? top + h : top + .5f * h;
+    const bool bars = lane == STEP1_CV1 || lane == STEP1_CV2 || lane == STEP1_CHANCE;
+    for (int i = 0; i < 16; ++i) {
+      const float a = x0 + i * w, value = value_[lane + i * Stride(lane)];
+      if (i == step_) { beginPath(); rect(a + .1f, top, w - .2f, h); fillColor(Shade(.2f)); fill(); }
+      const Color c = i < count ? i == step_ || i == now ? kText : kDim : kLine;
+      if (bars) {
+        beginPath(); rect(a + .5f, middle - .15f, w - 1, .3f); fillColor(kLine); fill();
+        const float size = value * (lane == STEP1_CHANCE ? h : .5f * h);
+        if (fabsf(size) > .05f) { beginPath(); rect(a + .8f, std::min(middle, middle - size), w - 1.6f, fabsf(size)); fillColor(c); fill(); }
+      } else {
+        static const char* const trig[4] = { "-", "S", "F", "S+F" };
+        static const char* const when[4] = { "-", "IF", "NOT", "" };
+        Text(a + .5f * w, top + 6, (lane == STEP1_TRIG ? trig : when)[std::min(3, int(value))], 2.6f, c, ALIGN_CENTER, "600");
+      }
+      if (i == now) { beginPath(); rect(a + .5f, top + h + .3f, w - 1, .4f); fillColor(kText); fill(); }
+    }
+    for (int i = 0; i < 4; ++i) {
+      if (page.p[i] == NONE) continue;
+      Describe(Shift(page.p[i]), l, v);
+      snprintf(t, sizeof(t), "%s %s", l, v);
+      Text(display_x_[i], 136.1f + y, t, strlen(t) > 16 ? 1.9f : 2.2f, page.p[i] == lane ? kText : kDim, ALIGN_CENTER, "600");
+    }
+  }
   void DragStep(double y) {
-    const int p = (branch_ ? STEP1_CHANCE : STEP1_NOTE) + press_ * kStepStride;
+    const int p = press_lane_ + press_ * Stride(press_lane_);
     if (step_drag_ == NONE) {
       if (fabs(y - press_y_) < 5) return;
       step_drag_ = p; step_start_ = value_[p];
       Edit(p, true);
-      SetHost(HostIndex(value_.part, STEP1_ON + press_ * kStepStride), 1);
+      if (press_lane_ == STEP1_NOTE) SetHost(HostIndex(value_.part, STEP1_ON + press_ * kStepStride), 1);
     }
-    Set(p, step_start_ + float(press_y_ - y) * (branch_ ? 1 / 150.0f : 1 / 7.0f));
+    Set(p, step_start_ + float(press_y_ - y) / (press_lane_ == STEP1_NOTE ? 7.0f : press_lane_ == STEP1_CHANCE ? 150.0f : press_lane_ >= STEP1_TRIG ? 20.0f : 75.0f));
     shown_ = p;
   }
 
@@ -1161,7 +1614,10 @@ class XxlUi : public UI {
     return true;
   }
   void uiFocus(bool focus, CrossingMode) override { if (!focus) ReleaseAll(); }
-  void uiIdle() override {          // about every 3 seconds: has a MIDI keyboard been plugged in or removed?
+  void uiIdle() override {
+    if (press_ >= 0 && step_drag_ == NONE && Clock() - press_time_ > .4) { Hold(press_); repaint(); }       // the mouse cannot hold a step and turn a knob: it stays held
+    if (drag_ >= 0 && Writes(drag_) && position_[value_.part] - 1 != written_) { Turn(drag_, drag_value_); repaint(); }
+          // about every 3 seconds: has a MIDI keyboard been plugged in or removed?
     if (alone_ && ++idle_ >= 100) { idle_ = 0; requestMIDI(); Session(); }
     if (hello_until_ > 0 && Clock() > hello_until_) { hello_until_ = 0; repaint(); }
     if (saved_until_ > 0 && Clock() > saved_until_) { saved_until_ = 0; repaint(); }
@@ -1170,6 +1626,12 @@ class XxlUi : public UI {
   void Turn(int p, float norm) {
     norm = std::max(0.0f, std::min(1.0f, norm));
     if (p < NONE) Choose(p, int(norm * (Items(p) - 1) + .5f));
+    else if (Writes(p)) {
+      written_ = position_[value_.part] - 1;
+      PutLock(written_, p, norm, -1);
+      char t[64]; DescribeLock(p, norm, 0, t, sizeof(t));
+      snprintf(lock_text_, sizeof(lock_text_), "STEP %d: %s", written_ + 1, t); message_ = lock_text_;
+    }
     else Set(p, kParams[p].min + norm * (Top(p) - kParams[p].min));
   }
 
@@ -1179,8 +1641,10 @@ class XxlUi : public UI {
     if (drag_ != NONE) {
       const float full = drag_slider_ ? panel::kTravel * scale_ : 180;
       const bool fine = fine_ || (ev.mod & kModifierShift);
+      const float before = drag_value_;
       drag_value_ += float(drag_y_ - ev.pos.getY()) / full * (fine ? .1f : 1.0f);
-      drag_y_ = ev.pos.getY(); moved_ = true;
+      if (waiting_ && !moved_ && fabs(drag_y_ - ev.pos.getY()) < 3) { drag_value_ = before; return true; }
+      drag_y_ = ev.pos.getY(); moved_ = true; shown_ = drag_;
       drag_value_ = std::max(-.05f, std::min(1.05f, drag_value_));
       Turn(drag_, drag_value_);
       repaint();
@@ -1188,7 +1652,7 @@ class XxlUi : public UI {
     }
     Section s; bool slider;
     const int p = Hit(PanelX(ev.pos.getX()), PanelY(ev.pos.getY()), &s, &slider);
-    if (p >= 0 && p != shown_) { shown_ = p; message_ = NULL; repaint(); }
+    if ((p >= 0 || p <= LOCKV) && p != shown_) { shown_ = p; message_ = NULL; repaint(); }
     return false;
   }
 
@@ -1197,9 +1661,9 @@ class XxlUi : public UI {
     Section s = section_; bool slider;
     const int p = Hit(PanelX(ev.pos.getX()), PanelY(ev.pos.getY()), &s, &slider);
     if (p == NONE || ev.delta.getY() == 0) return false;
-    Show(s); shown_ = p; message_ = NULL;
+    Show(s); Touch(p); message_ = NULL;
     const bool fine = fine_ || (ev.mod & kModifierShift);
-    if (p < NONE) { saved_until_ = 0; Choose(p, At(p) + (ev.delta.getY() > 0 ? 1 : -1)); }
+    if (p < NONE) { saved_until_ = 0; Choose(p, At(p) + (ev.delta.getY() > 0 ? 1 : -1) * (Items(p) == 1001 ? fine ? 4 : 25 : 1)); }
     else {
       Edit(p, true);
       if (IsStepped(kParams[p].kind)) Set(p, value_[p] + (ev.delta.getY() > 0 ? 1 : -1));
@@ -1246,7 +1710,12 @@ class XxlUi : public UI {
   Moment loaded_, session_;
   double saved_until_ = 0, echo_time_ = 0; uint echo_key_ = 0;
   float display_x_[4];
-  int row_ = 100; Section from_ = S_OSC_A;        // the matrix: the line that is chosen, and where PAGE goes back to
+  int hold_ = NONE, written_ = NONE; bool loose_ = false, side_ = false;       // the step that is held; RANDOM and BRANCH while it is
+  double press_time_ = 0; char lock_text_[96];
+  bool adding_ = false;       // a new modulation is being made, in the slot of row_
+  int lane_ = NONE, press_lane_ = STEP1_NOTE, pressed_ = 0;       // pressed_: what the sequencer presses, bit 0 SEED, bit 1 FREEZE
+  int pressed_from_ = NONE; bool waiting_ = false;            // a knob is pressed, and nobody knows yet if it will be turned
+  int row_ = 200; Section from_ = S_OSC_A;        // the matrix: the line that is chosen, and where PAGE goes back to
   Curve curve_; std::vector<float> curve_key_; const char* wave_ = "";
   bool seed_down_ = false, seed_runs_ = true; double seed_time_ = 0;      // like the button of Beads, see core/effects.cc
   bool fine_ = false, shift_key_ = false, drag_slider_ = false;

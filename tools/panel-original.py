@@ -204,6 +204,10 @@ tact(x+28.5, 60.5, 'fx quality'); text(x+28.5, 66.4, 'QUALITY', 2.4)
 for i in range(4): led(x+24+3*i, R2, LTEAL if i == 0 else '#fff', 'fx quality')
 for i, (s, c, v) in enumerate([('FEEDBACK', TEAL, (.3,.5,.1)), ('DRY/WET', AMB, (.4,.2,.7)), ('REVERB', PINK, (.35,.8,.5))]):
     knob('S', x+10+18.5*i, R3, 'fx '+s.lower(), None, False, v); pill(x+10+18.5*i, 114.7, s, c, 16.5, 2.5)
+source(x+28.5, SY, 'fx', True)   # same line and same place as in the other sections
+OFF = '#c3c9cc'
+def sl(px, py, n, c, dy): led(px, py+dy, {'env': LTEAL, 'mod': LPINK, 'play': LAMB, 'cv': '#fff', None: OFF}[c], n+' source light', .85)
+for px, py, n, c, dy in ((28.5, R1, 'density', 'mod', 11.2), (8.5, at(U1+10), 'size', None, LY), (48.5, at(U1+10), 'shape', None, LY), (11.5, R2, 'time', None, 8.5), (45.5, R2, 'pitch', 'env', 8.5), (10, R3, 'feedback', None, LY), (28.5, R3, 'dry/wet', 'play', LY), (47, R3, 'reverb', None, LY)): sl(x+px, py, 'fx '+n, c, dy)
 x += 57
 add(f'<path d="M{f(mx(37))} 119.2H{f(mx(445.7))}" stroke="#9aa2a7" stroke-width=".7" fill="none"/>')
 # ---- lower strip ----------------------------------------------------------
@@ -228,6 +232,8 @@ for i, (a, b, bi, v) in enumerate([('RATE','SWING',0,(.5,.6,.3)), ('SPREAD','MAP
     text(xx, ROW-8.9, a, 2.5, fill=TEAL); text(xx, ROW+9, b, 2.5, fill=PINK)
 # analog Shelves pair on the final mix, under the effects: one gain knob per band round the volume knob; press picks the band for frequency and Q
 CX = EL+28.5; text(CX+.12, 125.3, 'EQ', 4.8, 600, INK, 'middle', .25)
+EY = 131.35; led(CX-4.8, EY, '#fff', 'eq source'); tact(CX, EY, 'eq source'); text(CX, EY+5.45, 'SOURCE', 2.2)   # no room for the name beside it, HIGH's light ring is there
+for dx, y, n, c in ((-18.5, 133.6, 'hi mid', 'mod'), (18.5, 133.6, 'high', None), (-18.5, RB, 'lo mid', None), (18.5, RB, 'low', 'env')): sl(CX+dx, y, 'eq '+n, c, LY)
 tact(CX, RB, 'eq target')   # what the four knobs set: the voice EQ of the part, or the master EQ on the final mix
 for i, s in enumerate(['VOICE', 'MASTER']): led(CX-6+12*i, RB, '#fff' if i == 0 else LTEAL, 'eq target'); text(CX-6+12*i, RB+4.5, s, 2.1)
 for t, dx, y, v in (('HI MID', -18.5, 133.6, (.4,.4,.4)), ('HIGH', 18.5, 133.6, (.7,.7,.7)), ('LO MID', -18.5, RB, (.5,.5,.5)), ('LOW', 18.5, RB, (.62,.62,.62))): knob('S', CX+dx, y, 'eq '+t.lower(), t, True, v, ly=y+10.3, lsize=2.5)

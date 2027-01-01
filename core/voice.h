@@ -33,7 +33,8 @@ struct Downsampler {
 struct MatrixPlan {
   struct Row { short slot, source, param; bool curved; float amount, depth; } row[kNumSlots];
   struct Knob { short param; bool limit; float min, max; } knob[kNumSlots];
-  int rows, knobs;
+  Row shared[kNumSlots];             // those that move what exists once: see Engine::Move
+  int rows, knobs, num_shared;
   uint32_t used;                     // bit n = slot n+1
   void Make(const float* params);    // all parameters of the part
 };
@@ -45,6 +46,7 @@ struct Shared {
   double beats;     // song position in quarter notes
   bool playing;
   MatrixPlan matrix;
+  const float* sequencer = nullptr;  // kNumSeqSources values, or null
   const float* audio_in = nullptr;   // kBlock samples, +/-1, for SRC_AUDIO_IN. Null: silence.
 };
 
@@ -101,8 +103,8 @@ class Voice {
   int quiet_;
   float drift_[2], drift_target_[2];
 
-  float source_[NUM_SOURCES + 1];
-  float smooth_[kNumOld];
+  float source_[SRC_AUDIO_IN + 1];
+  float smooth_[kNumOld + 4];
   float depth_[kNumSlots]; uint32_t slots_;
   bool first_;
 

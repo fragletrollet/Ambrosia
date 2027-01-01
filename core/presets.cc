@@ -77,7 +77,20 @@ static const PartSetting kBassLine[] = { KIT, { 0, SOUND_OF_PART, 2 }, { 0, VOIC
 static const PartSetting kGarden[] = { { 0, SOUND_OF_PART, 7 }, { 0, VOICE_COUNT, 8 }, { 0, SEQ_MODE, 2 }, { 0, SEQ_ROOT, 60 }, { 0, SEQ_KEYS, 1 }, { 0, SEQ_RATE, 4 }, { 0, RND_SCALE, 2 }, { 0, RND_DEJAVU, .3f }, { 0, SEQ_LENGTH, 8 }, { 0, RND_STEPS, .5f }, { 0, RND_JITTER, .3f },
   { 1, SOUND_OF_PART, 1 }, { 1, VOICE_COUNT, 6 }, { 1, SEQ_MODE, 2 }, { 1, SEQ_ROOT, 48 }, { 1, SEQ_RATE, 1 }, { 1, RND_SCALE, 2 }, { 1, RND_LINES, 2 }, { 1, RND_GATES, 0 }, { 1, RND_WIDTH, .9f }, { 1, RND_SPREAD, .4f }, { 1, RND_STEPS, .6f }, { 1, PART_LEVEL, .7f },
   { 0, FX_REVERB, .65f }, { 0, SEQ_TEMPO, 90 }, { 0, SEQ_PLAY, 1 }, { -1, 0, 0 } };
-static const struct { const char* name; const PartSetting* set; } kSetups[] = { { "Turn to choose", NULL }, { "Keys and drum kit", kKit }, { "Bass line and drums", kBassLine }, { "Random garden", kGarden } };
+// A step's own values. value: 0..1 of the knob's range, or -1. 16 is added to the step when it waits for the branch.
+#define LOCK(part, n, step, param, value, random) { part, LOCK1_STEP + (n - 1) * kLockStride, step }, { part, LOCK1_TO + (n - 1) * kLockStride, param + 1 }, { part, LOCK1_VALUE + (n - 1) * kLockStride, value }, { part, LOCK1_RANDOM + (n - 1) * kLockStride, random }
+#define EVERY(part, n, which) { part, STEP1_CHANCE + (n - 1) * kStepStride, 1 }, { part, STEP1_BRANCH + (n - 1) * kStepStride, B_KNOBS }, { part, STEP1_EVERY + (n - 1) * kLaneStride, which }
+#define TRIG(part, n, what, when) { part, STEP1_TRIG + (n - 1) * kLaneStride, what }, { part, STEP1_WHEN + (n - 1) * kLaneStride, when }
+static const PartSetting kLocked[] = { KIT, { 0, SOUND_OF_PART, 2 }, { 0, VOICE_COUNT, 4 }, { 0, SEQ_MODE, 1 }, { 0, SEQ_KEYS, 1 }, { 0, SEQ_ROOT, 45 }, { 0, FX_REVERB, .35f },
+  STEP(0, 1, 0, .6f), STEP(0, 3, 0, .4f), STEP(0, 5, 0, .6f), STEP(0, 7, 12, .4f), STEP(0, 9, 0, .5f), STEP(0, 11, 3, .4f), STEP(0, 13, 0, .7f), STEP(0, 15, 7, .5f), STEP(0, 16, 10, .3f),
+  LOCK(0, 1, 3, FILTER_FREQ, .62f, 0), LOCK(0, 2, 5, OSC_A_MODEL, 6 / 23.0f, 0), LOCK(0, 3, 5, FILTER_RESO, .7f, 0),      // step 5: another oscillator
+  LOCK(0, 4, 7 + 16, OSC_A_TIMBRE, -1, .5f), EVERY(0, 7, 9),                                                           // step 7: another colour, the last of every four times
+  LOCK(0, 5, 11, AMP_FX, .7f, 0), LOCK(0, 6, 11, FILTER_FREQ, -1, .25f),                                                   // step 11: into the effects, never quite the same
+  LOCK(0, 7, 15, STEP1_NOTE, -1, .6f), LOCK(0, 8, 15, STEP1_VEL, -1, .3f), { 0, RND_SCALE, 2 },                            // step 15: another note of the scale
+  TRIG(0, 13, 2, 1), EVERY(0, 13, 9),                                                                                  // step 13: FREEZE
+  LOCK(1, 1, 13 + 16, DRUM_FILL1, .8f, 0), LOCK(1, 2, 13 + 16, DRUM_FILL2, .9f, 0), LOCK(1, 3, 15 + 16, DRUM_FILL2, 1, 0), LOCK(1, 4, 15 + 16, DRUM_FILL3, 1, 0), EVERY(1, 13, 9), EVERY(1, 15, 9),   // a fill
+  { 4, SOUND_OF_PART, 1 }, { 4, VOICE_COUNT, 6 }, { 0, SEQ_TEMPO, 118 }, { 0, SEQ_PLAY, 1 }, { -1, 0, 0 } };
+static const struct { const char* name; const PartSetting* set; } kSetups[] = { { "Turn to choose", NULL }, { "Keys and drum kit", kKit }, { "Bass line and drums", kBassLine }, { "Random garden", kGarden }, { "Parameter locks", kLocked } };
 const int kNumSetups = sizeof(kSetups) / sizeof(kSetups[0]);
 const char* SetupName(int i) { return kSetups[i].name; }
 

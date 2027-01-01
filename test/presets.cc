@@ -27,7 +27,7 @@ struct Fx {
     for (int b = 0; b < int(seconds * 4000); ++b) {
       float l[12], r[12];
       for (int i = 0; i < 12; ++i, ++t) l[i] = r[i] = kind == 2 ? .5f * sinf(t * .05f) : kind == 1 && b < 8 ? .8f * sinf(t * .5f) : 0;
-      e.Process(p, l, r, 12);
+      e.Process(p, -1, l, r, 12);
       out.insert(out.end(), l, l + 12);
     }
     return out;
@@ -51,7 +51,7 @@ int main() {
   same = true; bool others = true;
   for (int i = 0; i < kNumHost; ++i) {
     int part, p; FromHost(i, &part, &p);
-    if (part == 4 && (p < kNumOld || p >= kNumMain) && p != VOICE_COUNT) same = same && fabsf(c[i] - a[HostIndex(2, p)]) < 2e-7f * (1 + fabsf(c[i]));
+    if (part == 4 && (p < kNumOld || (p >= kNumMain && p < SEQ_BRANCH)) && p != VOICE_COUNT) same = same && fabsf(c[i] - a[HostIndex(2, p)]) < 2e-7f * (1 + fabsf(c[i]));
     else others = others && c[i] == DefaultOf(part, p);
   }
   Check(same && others, "only the sound of part 5 has changed");

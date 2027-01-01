@@ -16,7 +16,7 @@ START_NAMESPACE_DISTRHO
 using namespace xxl;
 
 // What the engine tells the panel: voices sounding, place in the sequence of each part, last key played.
-enum { OUT_VOICES, OUT_STEP, OUT_KEY = OUT_STEP + kNumParts, kNumOutputs };
+enum { OUT_VOICES, OUT_STEP, OUT_KEY = OUT_STEP + kNumParts, OUT_BUTTONS, kNumOutputs };
 
 class XxlPlugin : public Plugin {
  public:
@@ -40,7 +40,7 @@ class XxlPlugin : public Plugin {
   const char* getDescription() const override { return "Sixteen-voice synthesizer, the software version of a DIY hardware design"; }
   const char* getMaker() const override { return "Unknown Cause"; }
   const char* getLicense() const override { return "GPL-3.0-or-later"; }
-  uint32_t getVersion() const override { return d_version(0, 9, 1); }
+  uint32_t getVersion() const override { return d_version(0, 10, 0); }
 
   void initParameter(uint32_t i, Parameter& q) override {
     if (i >= uint32_t(kNumHost)) {
@@ -48,8 +48,9 @@ class XxlPlugin : public Plugin {
       q.hints = kParameterIsOutput | kParameterIsInteger;
       if (o == OUT_VOICES) { q.name = "Voices sounding"; q.symbol = "VOICES_SOUNDING"; }
       else if (o == OUT_KEY) { q.name = "Last key"; q.symbol = "LAST_KEY"; }
+      else if (o == OUT_BUTTONS) { q.name = "Effects buttons playing"; q.symbol = "FX_BUTTONS_PLAYING"; }
       else { q.name = "P" + String(o) + " Step playing"; q.symbol = "P" + String(o) + "_STEP_PLAYING"; }
-      q.ranges.def = 0; q.ranges.min = 0; q.ranges.max = o == OUT_VOICES ? 65535 : o == OUT_KEY ? 8191 : 16;
+      q.ranges.def = 0; q.ranges.min = 0; q.ranges.max = o == OUT_VOICES ? 65535 : o == OUT_KEY ? 8191 : o == OUT_BUTTONS ? 3 : 16;
       return;
     }
     int part, at;
@@ -58,8 +59,10 @@ class XxlPlugin : public Plugin {
     q.hints = kParameterIsAutomatable; q.name = p.name; q.symbol = p.symbol;
     if (part) { q.name = "P" + String(part + 1) + " " + p.name; q.symbol = "P" + String(part + 1) + "_" + p.symbol; }
     q.ranges.def = DefaultOf(part, at); q.ranges.min = p.min; q.ranges.max = p.max;
+    if (at >= LOCK1_STEP) q.hints = kParameterIsHidden;      // the store of the steps' own values: saved with the song, not for automation
     if (!IsStepped(p.kind)) return;
     q.hints |= kParameterIsInteger;
+    if (p.kind == K_LOCKSTEP || p.kind == K_LOCKTO) return;
     if (p.kind == K_ONOFF) q.hints |= kParameterIsBoolean;
     else if (p.kind != K_INT && p.kind != K_SEMI && p.kind != K_BPM) {
       const int n = int(p.max - p.min) + 1;
@@ -73,7 +76,7 @@ class XxlPlugin : public Plugin {
   float getParameterValue(uint32_t i) const override {
     if (i < uint32_t(kNumHost)) return want_[i];
     const int o = int(i) - kNumHost;
-    return float(o == OUT_VOICES ? engine_.SoundingMask() : o == OUT_KEY ? engine_.last_key() : engine_.position(o - OUT_STEP));
+    return float(o == OUT_VOICES ? engine_.SoundingMask() : o == OUT_KEY ? engine_.last_key() : o == OUT_BUTTONS ? engine_.buttons() : engine_.position(o - OUT_STEP));
   }
   void setParameterValue(uint32_t i, float v) override {
     if (i >= uint32_t(kNumHost)) return;

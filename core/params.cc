@@ -7,7 +7,7 @@ namespace xxl {
 
 const ParamInfo kParams[NUM_PARAMS] = {
 #define X(id, name, label, lo, hi, def, kind) { #id, name, label, lo, hi, def, kind },
-  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X)
+  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X) XXL_SEQ2(X)
 #undef X
 };
 
@@ -68,6 +68,23 @@ const Destination kDestinations[] = {
   { "ENV 3 SLIDER 5", ENV3_TIME5, 1 },
   { "ENV 3 SLIDER 6", ENV3_TIME6, 1 },
   { "FX SEND", AMP_FX, 1 },
+  // New in 0.10. The voice:
+  { "SPREAD", AMP_SPREAD, 1 }, { "MOD 1 SHIFT", MOD1_SHIFT, 2 }, { "MOD 2 SHIFT", MOD2_SHIFT, 2 },
+  { "VOICE EQ LOW", VEQ_LOW, 2 }, { "VOICE EQ LO MID", VEQ_LOMID, 2 }, { "VOICE EQ HI MID", VEQ_HIMID, 2 }, { "VOICE EQ HIGH", VEQ_HIGH, 2 },
+  // the sequencer of the part,
+  { "SEQ TRANSPOSE", ALL_TRANSPOSE, 24 }, { "STEP LENGTH", ALL_LENGTH, 1 }, { "STEP VELOCITY", ALL_VELOCITY, 1 }, { "BRANCH CHANCE", ALL_CHANCE, 1 },
+  { "KEYS CHANCE", KEYS_CHANCE, 1 }, { "SEQ LENGTH", SEQ_LENGTH, 15 }, { "SEQ RATE", SEQ_RATE, 9 }, { "SWING", SEQ_SWING, 1 },
+  { "RND SPREAD", RND_SPREAD, 1 }, { "RND BIAS", RND_BIAS, 1 }, { "RND STEPS", RND_STEPS, 1 }, { "RND JITTER", RND_JITTER, 1 },
+  { "DEJA VU", RND_DEJAVU, 1 }, { "GATE BIAS", RND_GATE_BIAS, 1 }, { "GATE LENGTH", RND_WIDTH, 1 },
+  { "MAP X", DRUM_X, 1 }, { "MAP Y", DRUM_Y, 1 }, { "CHAOS", DRUM_CHAOS, 1 }, { "FILL 1", DRUM_FILL1, 1 }, { "FILL 2", DRUM_FILL2, 1 }, { "FILL 3", DRUM_FILL3, 1 },
+  { "PART LEVEL", PART_LEVEL, 1 }, { "DETUNE", VOICE_DETUNE, 1 },
+  // the effects and the master EQ.
+  { "FX DENSITY", FX_DENSITY, 1 }, { "FX TIME", FX_TIME, 1 }, { "FX PITCH", FX_PITCH, 24 }, { "FX SIZE", FX_SIZE, 1 }, { "FX SHAPE", FX_SHAPE, 1 },
+  { "FX FEEDBACK", FX_FEEDBACK, 1 }, { "FX DRY/WET", FX_DRYWET, 1 }, { "FX REVERB", FX_REVERB, 1 }, { "FREEZE", FX_FREEZE, 1 }, { "SEED", FX_SEED, 1 },
+  { "MASTER EQ LOW", EQ_LOW, 2 }, { "MASTER EQ LO MID", EQ_LOMID, 2 }, { "MASTER EQ HI MID", EQ_HIMID, 2 }, { "MASTER EQ HIGH", EQ_HIGH, 2 },
+  // where the bands of both EQs are
+  { "VOICE EQ LOW HZ", VEQ_LOW_F, 1 }, { "VOICE LO MID HZ", VEQ_LOMID_F, 1 }, { "VOICE HI MID HZ", VEQ_HIMID_F, 1 }, { "VOICE EQ HIGH HZ", VEQ_HIGH_F, 1 },
+  { "MASTER LOW HZ", EQ_LOW_F, 1 }, { "MASTER LO MID HZ", EQ_LOMID_F, 1 }, { "MASTER HI MID HZ", EQ_HIMID_F, 1 }, { "MASTER HIGH HZ", EQ_HIGH_F, 1 },
 };
 const int kNumDestinations = sizeof(kDestinations) / sizeof(kDestinations[0]);
 
@@ -78,7 +95,8 @@ const char* const kModelNames[24] = {
   "VA + FILTER", "PHASE DIST", "SIX-OP FM 1", "SIX-OP FM 2", "SIX-OP FM 3", "WAVE TERRAIN", "STRING MACH", "CHIPTUNE" };
 
 static const char* const kSources[] = { "OFF", "ENV 1", "ENV 2", "ENV 3", "MOD 1", "MOD 2", "VELOCITY", "KEY",
-  "WHEEL", "PRESSURE", "FOLLOWER", "RANDOM", "OSC A", "OSC B" };
+  "WHEEL", "PRESSURE", "FOLLOWER", "RANDOM", "OSC A", "OSC B",
+  "STEP CV 1", "STEP CV 2", "STEP GATE", "STEP RAMP", "SEQ POSITION", "BRANCH", "SEQ RANDOM", "SEQ SLIDE", "SEQ NOTE", "SEQ VELOCITY" };
 static const char* const kTrig[] = { "AUTO", "ON", "OFF" };
 static const char* const kAmp[] = { "ENVELOPE", "VACTROL", "FOLLOWER", "COMPRESS" };
 static const char* const kEnv[] = { "ADSR", "STAGES", "TIDAL" };
@@ -97,13 +115,16 @@ static const char* const kClock[] = { "HOST", "OWN" };
 static const char* const kGates[] = { "COIN", "CLUSTERS", "DRUMS", "TWO COINS", "DIVIDER", "3 STATES", "MARKOV" };
 static const char* const kScale[] = { "MAJOR", "MINOR", "PENTATONIC", "PELOG", "BHAIRAV", "SHRI" };
 static const char* const kSpan[] = { "2 OCT", "5 OCT" };
-static const char* const kBranch[] = { "REST", "OCT UP", "OCT DOWN", "FIFTH UP", "ROLL 2", "ROLL 3", "ACCENT" };
+static const char* const kBranch[] = { "REST", "OCT UP", "OCT DOWN", "FIFTH UP", "ROLL 2", "ROLL 3", "ACCENT", "RANDOM NOTE", "FIFTH DOWN", "ROLL 4", "SOFT", "PLAY ONLY THEN", "KNOBS ONLY" };
+static const char* const kFollow[] = { "AS KEYS", "NEWEST KEY", "CHORD UP", "CHORD DOWN", "CHORD RND" };
+static const char* const kStepTrig[] = { "-", "SEED", "FREEZE", "SEED+FREEZE" };
+static const char* const kWhen[] = { "ALWAYS", "IF BRANCH", "IF NOT", "OFF" };
 static const char* const kNoteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 bool IsPartParam(int p) { return p < FX_DENSITY || (p >= VOICE_MODE && p <= VOICE_WHEEL) || p >= PART_LEVEL; }
 // What later versions added, each block with a set for every part.
 struct Block { int first, size; };
-static const Block kLate[] = { { SLOT1_SRC, kMatrixSize }, { VEQ_LOW_F, kVoiceEqSize }, { SLOT9_SRC, kMoreSize } };
+static const Block kLate[] = { { SLOT1_SRC, kMatrixSize }, { VEQ_LOW_F, kVoiceEqSize }, { SLOT9_SRC, kMoreSize }, { SEQ_BRANCH, kSeq2Size } };
 int HostIndex(int part, int p) {
   if (p >= kNumMain) {
     int at = kNumMain + (kNumParts - 1) * kPartSize;
@@ -136,9 +157,38 @@ bool IsStepped(Kind k) {
     case K_SEMI: case K_INT: case K_ONOFF: case K_SOURCE: case K_MODEL: case K_TRIG: case K_AMPTYPE:
     case K_ENVTYPE: case K_SEGMENT: case K_RANGE: case K_SYNC: case K_QUALITY: case K_VOICEMODE:
     case K_SEQMODE: case K_DIV: case K_KEYS: case K_CLOCK: case K_GATES: case K_SCALE: case K_SPAN: case K_BRANCH:
-    case K_NOTE: case K_BPM: case K_CHANNEL: case K_SLOTSRC: case K_DEST: return true;
+    case K_NOTE: case K_BPM: case K_CHANNEL: case K_SLOTSRC: case K_DEST:
+    case K_VARY: case K_FOLLOW: case K_STEPTRIG: case K_WHEN: case K_EVERY: case K_LOCKSTEP: case K_LOCKTO: return true;
     default: return false;
   }
+}
+
+float TopOf(int p) {
+  switch (kParams[p].kind) {
+    case K_SLOTSRC: return NUM_SLOT_SOURCES - 1;
+    case K_DEST: return float(kNumDestinations - 1);
+    case K_BRANCH: return kNumBranches - 1;
+    case K_VARY: return kNumBranches;
+    case K_FOLLOW: return 4;
+    case K_STEPTRIG: return 3;
+    case K_WHEN: return 2;
+    case K_EVERY: return kNumEvery - 1;
+    default: return kParams[p].max;
+  }
+}
+
+void EveryOf(int i, int* which, int* of) {
+  *of = 2;
+  for (--i; i >= *of; ++*of) i -= *of;
+  *which = i + 1;
+}
+bool IsLockable(int p) {
+  return p >= 0 && (p < FX_FREEZE || (p > FX_SEED && p < EQ_ON) || p == VOICE_DETUNE || p == VOICE_GLIDE || (p >= VEQ_LOW && p <= VEQ_HIGH) || (p >= VEQ_LOW_F && p <= VEQ_HIMID_Q) || (p >= RND_SPREAD && p <= DRUM_FILL3 && p != RND_LINES)
+      || (p >= STEP1_NOTE && p <= STEP1_GATE));      // the last three: only random, for the note itself
+}
+float LockedValue(int p, float place) {
+  const float lo = kParams[p].min, v = lo + (place < 0 ? 0 : place > 1 ? 1 : place) * (TopOf(p) - lo);
+  return IsStepped(kParams[p].kind) ? roundf(v) : v;
 }
 
 float FilterHz(float v) { return 16.35f * exp2f(v * 10.4f); }              // 16 Hz to 22 kHz
@@ -160,6 +210,8 @@ void FormatParam(int index, float v, char* t, size_t n) {
   const ParamInfo& p = kParams[index];
   const int i = int(lrintf(v));
 #define PICK(table) snprintf(t, n, "%s", table[i < 0 ? 0 : i > int(p.max) ? int(p.max) : i])
+  // Ranges with room for later: the places that are not used yet show a number.
+#define SOME(table, k, count) if ((k) >= 0 && (k) < (count)) snprintf(t, n, "%s", table[k]); else snprintf(t, n, "(%d)", i + 1)
   switch (p.kind) {
     case K_UNI: snprintf(t, n, "%.0f %%", v * 100); break;
     case K_BIP: snprintf(t, n, "%+.0f %%", v * 100); break;
@@ -172,7 +224,7 @@ void FormatParam(int index, float v, char* t, size_t n) {
     case K_INT: snprintf(t, n, "%d", i); break;
     case K_ONOFF: snprintf(t, n, "%s", v > .5f ? "ON" : "OFF"); break;
     case K_SOURCE: PICK(kSources); break;
-    case K_SLOTSRC: snprintf(t, n, i < NUM_SOURCES ? "%s" : "(%s%d)", i < NUM_SOURCES ? kSources[i] : "", i + 1); break;
+    case K_SLOTSRC: snprintf(t, n, i < NUM_SLOT_SOURCES ? "%s" : "(%s%d)", i < NUM_SLOT_SOURCES ? kSources[i] : "", i + 1); break;
     case K_DEST: if (i < kNumDestinations) snprintf(t, n, "%s", kDestinations[i].name); else snprintf(t, n, "(%d)", i + 1); break;
     case K_MODEL: PICK(kModelNames); break;
     case K_TRIG: PICK(kTrig); break;
@@ -190,7 +242,14 @@ void FormatParam(int index, float v, char* t, size_t n) {
     case K_GATES: PICK(kGates); break;
     case K_SCALE: PICK(kScale); break;
     case K_SPAN: PICK(kSpan); break;
-    case K_BRANCH: PICK(kBranch); break;
+    case K_BRANCH: SOME(kBranch, i, kNumBranches); break;
+    case K_VARY: if (i < 1) snprintf(t, n, "AS THE STEP"); else SOME(kBranch, i - 1, kNumBranches); break;
+    case K_FOLLOW: SOME(kFollow, i, 5); break;
+    case K_STEPTRIG: SOME(kStepTrig, i, 4); break;
+    case K_WHEN: PICK(kWhen); break;
+    case K_EVERY: if (i > 0 && i < kNumEvery) { int a, b; EveryOf(i, &a, &b); snprintf(t, n, "%d:%d", a, b); } else snprintf(t, n, i ? "(%d)" : "-", i + 1); break;
+    case K_LOCKSTEP: if (!i) snprintf(t, n, "-"); else snprintf(t, n, i > 16 ? "STEP %d IF" : "STEP %d", (i - 1) % 16 + 1); break;
+    case K_LOCKTO: snprintf(t, n, "%.24s", i > 0 && i <= NUM_PARAMS ? kParams[i - 1].name : "-"); break;
     case K_NOTE: snprintf(t, n, "%s%d", kNoteNames[((i % 12) + 12) % 12], i / 12 - 1); break;
     case K_BPM: snprintf(t, n, "%d BPM", i); break;
     case K_CHANNEL: if (i < 1) snprintf(t, n, "ALL"); else snprintf(t, n, "%d", i); break;
@@ -205,6 +264,7 @@ void FormatParam(int index, float v, char* t, size_t n) {
     case K_MODE: snprintf(t, n, "%s", v < .17f ? "LOW PASS" : v < .33f ? "LP - BP" : v < .67f ? "BAND PASS" : v < .83f ? "BP - HP" : "HIGH PASS"); break;
   }
 #undef PICK
+#undef SOME
 }
 
 }  // namespace xxl

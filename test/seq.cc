@@ -10,17 +10,17 @@ using namespace xxl;
 struct Note { double on, off; float pitch, vel; int offset, key; };
 struct Log : NoteSink {
   double now = 0; std::vector<Note> n; int stray = 0;
-  int SeqOn(int part, int offset, int key, float pitch, float v) override { n.push_back({ now, -1, pitch, v, offset, key }); return part + offset; }
+  int SeqOn(int part, int offset, int key, float pitch, float, float v) override { n.push_back({ now, -1, pitch, v, offset, key }); return part + offset; }
   void SeqOff(int, int key) override { for (size_t i = n.size(); i--;) if (n[i].key == key && n[i].off < 0) { n[i].off = now; return; } ++stray; }
 };
 static int fails = 0;
 static void Check(const char* what, bool ok) { printf("%-66s %s\n", what, ok ? "ok" : "FAIL"); fails += !ok; }
 struct Rig {
-  float p[NUM_PARAMS]; Sequencer s; Log log; double bpm = 120; int held = 0; float key = -1;
+  float p[NUM_PARAMS]; Sequencer s; Log log; double bpm = 120; int held = 0, down[8] = { 0 }; StepOffsets add = { 0, 0, 0, 0 }; float key = -1;
   Rig(int mode) { for (int i = 0; i < NUM_PARAMS; ++i) p[i] = kParams[i].def; p[SEQ_MODE] = mode; s.Init(0); }
   void Run(double from, double beats, bool run = true) {
     const double d = bpm / 60 * 12 / 48000; const long n = lround(beats / d);
-    for (long i = 0; i < n; ++i) { log.now = from + i * d; s.Process(p, run, log.now, d, held, key, &log); }
+    for (long i = 0; i < n; ++i) { log.now = from + i * d; const Keys k = { down, held, key }; s.Process(p, add, run, log.now, d, k, &log); }
   }
   float& Step(int i, int what) { return p[STEP1_ON + (i - 1) * kStepStride + what]; }
 };
@@ -65,5 +65,35 @@ int main() {
     for (auto& s : g[0]) printf("  %s\n", s.c_str()); Check("drums: every bar the same without chaos", g[0][0] == g[1][0] && g[0][1] == g[1][1] && g[0][2] == g[1][2] && g[0][0] != std::string(32, '.'));
     Rig q(3); q.p[DRUM_FILL1] = q.p[DRUM_FILL2] = q.p[DRUM_FILL3] = 0; q.Run(0, 8); Check("drums: silent with the fills at zero", q.log.n.empty());
     Rig f(3); f.p[DRUM_X] = f.p[DRUM_Y] = 1; f.p[DRUM_CHAOS] = 1; f.p[DRUM_FILL1] = 1; f.Run(0, 64); printf("  corner of the map, full chaos: %zu hits\n", f.log.n.size()); }
+  // ---- 0.10: lanes, branches everywhere, notes from the keys ----
+  { Rig r(1); r.Step(1, ON) = 1; bool seen[4] = { 0 }; double down = 0, frozen = 0; int presses = 0; bool was = false;
+    r.p[STEP1_TRIG] = 1; r.p[STEP5_TRIG] = 2; r.p[STEP9_TRIG] = 3; r.p[STEP9_WHEN] = 1; r.p[STEP5_CV1] = .7f; r.p[STEP6_CV2] = -1;
+    for (int i = 0; i < 4 * 4000 / 2; ++i) { r.Run(i * tick, tick); const float* q = r.s.sources(); const double b = i * tick; seen[0] |= b > 1.01 && b < 1.24 && q[0] == .7f; seen[1] |= b > 1.26 && b < 1.49 && q[1] == -1 && q[0] == 0;
+      if (r.s.seed()) { down += tick; presses += !was; } was = r.s.seed(); if (r.s.freeze()) frozen += tick; }
+    printf("  seed %.3f beats in %d presses, freeze %.3f beats\n", down, presses, frozen);
+    Check("lanes: CV 1 and 2 follow the steps, also without a note", seen[0] && seen[1]); Check("SEED as long as the note, FREEZE the whole step, WHEN = branch", fabs(down - .25 * .525) < 3 * tick && presses == 1 && fabs(frozen - .25) < 3 * tick && r.s.steers_seed()); }
+  { Rig r(2); r.p[RND_LINES] = 3; r.p[SEQ_BRANCH] = 1; for (int i = 1; i <= 16; ++i) { r.Step(i, CHANCE) = 1; r.Step(i, BRANCH) = i % 2 ? B_REST : B_ROLL2; } r.Run(0, 40);
+    int c = 0; bool odd = false; for (auto& n : r.log.n) if (n.key / 128 == 3) { ++c; odd |= int(floor(n.on * 4 + 1e-6)) % 2 == 0; }
+    bool closed = true; r.Run(40, .1, false); for (auto& n : r.log.n) closed &= n.off >= 0;
+    Check("random: branches leave out and repeat notes", c == 160 && !odd && closed && !r.log.stray);
+    Rig q(2); q.p[RND_LINES] = 3; for (int i = 1; i <= 16; ++i) q.Step(i, CHANCE) = 1; q.Run(0, 4); c = 0; for (auto& n : q.log.n) c += n.key / 128 == 3; Check("random: nothing changes with BRANCHES off", c == 16); }
+  { Rig r(1); for (int i = 1; i <= 16; ++i) r.Step(i, ON) = 1; r.p[SEQ_FOLLOW] = 2; r.down[0] = 67; r.down[1] = 60; r.down[2] = 64; r.held = 3; r.key = 64; r.Run(0, 1.5);
+    Check("notes from the chord, upwards", r.log.n.size() == 6 && r.log.n[0].pitch == 60 && r.log.n[1].pitch == 64 && r.log.n[2].pitch == 67 && r.log.n[3].pitch == 60);
+    r.log.n.clear(); r.held = 0; r.Run(1.5, .5); Check("no key: the newest one goes on", r.log.n.size() == 2 && r.log.n[0].pitch == 64); }
+  { Rig r(1); for (int i = 1; i <= 16; ++i) r.Step(i, ON) = 1; r.Run(0, 2); r.p[SEQ_RATE] = 4; r.Run(2, 2); r.p[SEQ_RATE] = 7; r.Run(4, 2);
+    bool twice = false; for (size_t i = 1; i < r.log.n.size(); ++i) twice |= r.log.n[i].on - r.log.n[i - 1].on < .1; printf("  %zu notes\n", r.log.n.size());
+    Check("another rate goes on at once, without double notes", r.log.n.size() == 8 + 4 + 8 && !twice); }
+  { Rig r(1); r.p[RND_SCALE] = 0; r.p[RND_SPREAD] = .8f; int moved = 0, left = 0; bool scale = true;
+    for (int i = 0; i < 4000; ++i) { float k = 60, v = .5f; int h; r.p[KEYS_BRANCH] = 8; r.s.Vary(r.p, .25f, &k, &v, &h); if (k != 60) ++moved; scale &= std::set<int>{ 0, 2, 4, 5, 7, 9, 11 }.count(int(lrintf(k)) % 12) > 0;
+      k = 60; r.p[KEYS_BRANCH] = 1; left += !r.s.Vary(r.p, .25f, &k, &v, &h); }
+    printf("  of 4000 played notes: %d moved, %d left out\n", moved, left); Check("played notes: a quarter goes through the branch, in the scale", scale && moved > 700 && moved < 1000 && abs(left - 1000) < 100); }
+  { Rig r(1); r.Step(1, ON) = r.Step(3, ON) = 1; r.Step(1, BRANCH) = B_PLAY; r.p[STEP1_EVERY] = 9; int a, b; EveryOf(9, &a, &b); r.Run(0, 32);
+    std::string s; for (auto& n : r.log.n) if (fabs(fmod(n.on + .01, 4) - .01) < .02) s += std::to_string(int(lround(n.on / 4))) + " "; printf("  EVERY %d:%d: rounds %s\n", a, b, s.c_str());
+    Check("a step that plays the fourth of four times round", a == 4 && b == 4 && s == "3 7 " && r.log.n.size() == 10);
+    EveryOf(1, &a, &b); bool ok = a == 1 && b == 2; EveryOf(kNumEvery - 1, &a, &b); Check("EVERY goes from 1:2 to 8:8", ok && a == 8 && b == 8); }
+  { Rig r(1); r.Step(1, ON) = r.Step(2, ON) = 1; r.p[LOCK1_STEP] = 2; r.p[LOCK1_TO] = 1 + STEP1_VEL; r.p[LOCK1_RANDOM] = .5f; r.p[LOCK2_STEP] = 2; r.p[LOCK2_TO] = 1 + STEP1_NOTE; r.p[LOCK2_RANDOM] = 1; r.p[RND_SPREAD] = .8f; r.p[RND_SCALE] = 0; r.Run(0, 160);
+    std::set<int> v[2], k[2]; for (size_t i = 0; i < r.log.n.size(); ++i) { v[i & 1].insert(int(r.log.n[i].vel * 1000)); k[i & 1].insert(int(r.log.n[i].pitch)); }
+    Check("velocity and note random on one step only", v[0].size() == 1 && k[0].size() == 1 && v[1].size() > 15 && k[1].size() > 5); 
+    r.log.n.clear(); r.p[RND_DEJAVU] = .5f; r.p[SEQ_LENGTH] = 4; r.Run(160, 40); bool same = true; for (size_t i = 12; i + 2 < r.log.n.size(); ++i) same &= r.log.n[i].pitch == r.log.n[i - 2].pitch && r.log.n[i].vel == r.log.n[i - 2].vel; Check("DEJA VU in the middle repeats them", same && r.log.n.size() == 80); }
   printf("%d failures\n", fails); return fails != 0;
 }

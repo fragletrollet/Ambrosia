@@ -14,18 +14,21 @@ Engine::Engine() : part_(kNumParts), voice_(kNumVoices), analog_(kNumVoices) {
 void Engine::Init() {
   for (int i = 0; i < kNumVoices; ++i) {
     voice_[i].Init(i); analog_[i].Init();
-    owner_[i] = 0; key_[i] = -1; held_[i] = false; age_[i] = 0; level_[i] = 1;
+    owner_[i] = 0; key_[i] = -1; held_[i] = false; age_[i] = 0; level_[i] = -1; send_[i] = 0; lock_[i].count = 0;
   }
   for (int k = 0; k < kNumParts; ++k) {
     Part& p = part_[k];
     memset(&p.shared, 0, sizeof(p.shared)); p.planned = false;
     p.shared.tempo = 120;
     p.stack_size = p.num_keys = 0; p.newest = p.last_note = -1; p.pedal = false; p.mode = -1; p.last = -1;
-    p.sequencer.Init(k);
+    p.sequencer.Init(k); p.shared.sequencer = p.sequencer.sources();
+    p.live.count = 0; p.entered = p.played = false;
+    p.add = { 0, 0, 0, 0 }; p.keys_chance = p.params[KEYS_CHANCE]; p.num_saved = 0;
+    for (Part::Repeat& r : p.repeat) r.left = 0;
   }
   effects_->Init();
   eq_.Init(kRate);
-  clock_ = 0; volume_ = 0; last_key_ = 0;
+  clock_ = 0; volume_ = 0; last_key_ = 0; buttons_ = 0;
   host_ = host_playing_ = false; host_bpm_ = 120; host_beats_ = own_beats_ = 0;
   ShareVoices();
 }
@@ -36,6 +39,7 @@ void Engine::Set(int i, float v) {
   FromHost(i, &part, &p);
   part_[part].params[p] = v;
   if (p >= SLOT1_SRC) part_[part].planned = false;
+  if (p == KEYS_CHANCE) part_[part].keys_chance = v;
 }
 float Engine::Get(int i) const {
   int part, p;
@@ -63,6 +67,7 @@ void Engine::PartOff(int k) {
   Part& p = part_[k];
   for (int v = 0; v < kNumVoices; ++v) if (owner_[v] == k) { voice_[v].NoteOff(); held_[v] = false; key_[v] = -1; }
   p.stack_size = p.num_keys = 0; p.pedal = false;
+  for (Part::Repeat& r : p.repeat) r.left = 0;
 }
 void Engine::AllNotesOff() { for (int k = 0; k < kNumParts; ++k) PartOff(k); }
 
@@ -87,6 +92,7 @@ void Engine::Start(int k, int v, Key key, float velocity, bool legato, float det
   const float from = !glide ? -1.0f : legato ? voice_[v].note() : p.last_note;
   if (!voice_[v].active()) analog_[v].Init();
   voice_[v].NoteOn(key.pitch, velocity, legato, from, detune);
+  if (key.id >= 128) { lock_[v] = key.id < 128 * (1 + 3 * (k + 1)) && key.id >= 128 * (1 + 3 * k) ? p.live : Locks(); p.played = true; }
   owner_[v] = k; key_[v] = key.id; held_[v] = false; age_[v] = ++clock_; p.last = v - p.first;
 }
 
@@ -136,11 +142,11 @@ void Engine::NoteOff(int k, int id) {
   }
 }
 
-int Engine::SeqOn(int k, int offset, int key, float pitch, float velocity) {
+int Engine::SeqOn(int k, int offset, int key, float pitch, float shift, float velocity) {
   // Snare and hat play the next two parts, if those have voices. Otherwise all three stay here.
   if (offset && k + offset < kNumParts && part_[k + offset].count) {
     k += offset;
-    pitch = part_[k].params[SEQ_ROOT];
+    pitch = std::max(0.0f, std::min(127.0f, part_[k].params[SEQ_ROOT] + shift));
   }
   NoteOn(k, key, pitch, velocity);
   return k;
@@ -153,11 +159,33 @@ void Engine::KeyDown(int k, int note, float velocity) {
   p.newest = float(note);
   // With TRANSPOSE or HOLD the keys steer the sequencer instead of sounding.
   const bool steers = part_[0].params[SEQ_PLAY] > .5f && p.params[SEQ_MODE] > .5f && p.params[SEQ_KEYS] > .5f && (host_playing_ || Own());
-  if (!steers) NoteOn(k, note, float(note), velocity);
+  if (steers) return;
+  // A branch for played notes: it may move the note, leave it out or repeat it. The key stays the same one.
+  float pitch = float(note); int hits = 1;
+  if (!p.sequencer.Vary(p.params, p.keys_chance, &pitch, &velocity, &hits)) return;
+  NoteOn(k, note, pitch, velocity);
+  if (hits < 2) return;
+  Part::Repeat* r = p.repeat;
+  for (Part::Repeat& i : p.repeat) if (!i.left) { r = &i; break; }
+  const double gap = DivBeats(int(p.params[SEQ_RATE])) / hits;
+  *r = { note, hits - 1, pitch, velocity * .85f, gap, gap };
+}
+
+void Engine::Repeats(int k, double span) {
+  Part& p = part_[k];
+  for (Part::Repeat& r : p.repeat) {
+    if (!r.left || (r.wait -= span) > 0) continue;
+    --r.left; r.wait += r.gap;
+    int n = 0;                         // it is the same key, so it takes its old place
+    for (int i = 0; i < p.stack_size; ++i) if (p.stack[i].id != r.id) p.stack[n++] = p.stack[i];
+    p.stack_size = n;
+    NoteOn(k, r.id, r.pitch, r.velocity);
+  }
 }
 
 void Engine::KeyUp(int k, int note) {
   Part& p = part_[k];
+  for (Part::Repeat& r : p.repeat) if (r.id == note) r.left = 0;
   int n = 0;
   for (int i = 0; i < p.num_keys; ++i) if (p.keys[i] != note) p.keys[n++] = p.keys[i];
   p.num_keys = n;
@@ -202,6 +230,112 @@ void Engine::Midi(const uint8_t* d, int size) {
   }
 }
 
+// ---- the matrix outside the voices. What exists once follows the voice of the part that started last. ----
+float Engine::Value(int k, int source) const {
+  const Part& p = part_[k];
+  if (source >= SRC_STEP_CV1) return p.sequencer.sources()[source - SRC_STEP_CV1];
+  if (source == SRC_WHEEL) return p.shared.wheel;
+  if (source == SRC_PRESSURE) return p.shared.pressure;
+  return p.count ? voice_[p.first + std::max(0, p.last)].source(source) : 0;
+}
+
+static float InRange(int param, float v) {
+  const ParamInfo& q = kParams[param];
+  v = std::max(q.min, std::min(TopOf(param), v));
+  return IsStepped(q.kind) && q.kind != K_ONOFF ? roundf(v) : v;
+}
+
+// A step has come. Its own values for the knobs: first those that always count, then those of the branch.
+void Engine::SeqStep(int k, int step, bool branch) {
+  Part& p = part_[k];
+  Restore(k);
+  if (step >= 0) {
+    p.entered = true; p.played = false; p.live.count = 0;
+    for (int pass = 0; pass <= int(branch); ++pass)
+      for (int i = 0; i < kNumLocks; ++i) {
+        const float* l = p.params + LOCK1_STEP + i * kLockStride;
+        const int at = int(l[L_STEP]) - 1, to = int(l[L_TO]) - 1;
+        if (at != step + 16 * pass || to < 0 || to >= NUM_PARAMS || !IsLockable(to) || to >= STEP1_ON) continue;
+        const ParamInfo& q = kParams[to];
+        const float now = IsPartParam(to) ? p.params[to] : part_[0].params[to];
+        float place = l[L_VALUE] >= 0 ? l[L_VALUE] : (now - q.min) / (TopOf(to) - q.min);
+        if (l[L_RANDOM] > 0) place += l[L_RANDOM] * p.sequencer.Also(p.params, to);
+        int n = 0;
+        while (n < p.live.count && p.live.at[n].param != to) ++n;
+        if (n == kMaxLocks) continue;
+        if (n == p.live.count) ++p.live.count;
+        p.live.at[n].param = short(to); p.live.at[n].value = LockedValue(to, place);
+      }
+  }
+  Move(k);
+}
+
+static bool IsVoices(int p) { return p < FX_DENSITY || p == VOICE_GLIDE || (p >= VEQ_LOW && p <= VEQ_HIGH) || (p >= VEQ_LOW_F && p <= VEQ_HIMID_Q); }
+
+void Engine::Move(int k) {
+  Part& p = part_[k];
+  for (int i = 0; i < p.live.count; ++i) {
+    const int to = p.live.at[i].param;
+    if (IsVoices(to) || !IsPartParam(to)) continue;
+    p.saved[p.num_saved++] = { short(to), p.params[to] };
+    p.params[to] = p.live.at[i].value;
+  }
+  const MatrixPlan& m = p.shared.matrix;
+  p.add = { 0, 0, 0, 0 };
+  for (int i = 0; i < m.num_shared; ++i) {
+    const MatrixPlan::Row& r = m.shared[i];
+    const float by = r.amount * r.depth * Value(k, r.source);
+    if (r.param < 0) { (r.param == ALL_TRANSPOSE ? p.add.transpose : r.param == ALL_LENGTH ? p.add.length : r.param == ALL_VELOCITY ? p.add.velocity : p.add.chance) += by; continue; }
+    if (!IsPartParam(r.param)) continue;
+    int s = 0;
+    while (s < p.num_saved && p.saved[s].param != r.param) ++s;
+    if (s == p.num_saved) p.saved[p.num_saved++] = { r.param, p.params[r.param] };
+    p.params[r.param] += by;
+  }
+  for (int s = 0; s < p.num_saved; ++s) { float& v = p.params[p.saved[s].param]; v = InRange(p.saved[s].param, v); }
+  p.keys_chance = p.params[KEYS_CHANCE];
+}
+void Engine::Restore(int k) {
+  Part& p = part_[k];
+  while (p.num_saved) { --p.num_saved; p.params[p.saved[p.num_saved].param] = p.saved[p.num_saved].value; }
+}
+
+// Returns who plays SEED: -1 = nobody, otherwise 0 or 1.
+int Engine::MoveShared(float* saved) {
+  float* const q = part_[0].params;
+  const int first = FX_DENSITY, count = EQ_ON - FX_DENSITY;
+  std::copy(q + first, q + first + count, saved);
+  const bool pressed = q[FX_SEED] > .5f;
+  int seed = -1; bool moved = false;
+  for (int k = 0; k < kNumParts; ++k) {
+    const Locks& l = part_[k].live;
+    for (int i = 0; i < l.count; ++i) if (!IsPartParam(l.at[i].param)) q[l.at[i].param] = l.at[i].value;
+  }
+  for (int k = 0; k < kNumParts; ++k) {
+    const Part& p = part_[k];
+    if (!p.count) continue;
+    const MatrixPlan& m = p.shared.matrix;
+    for (int i = 0; i < m.num_shared; ++i) {
+      const MatrixPlan::Row& r = m.shared[i];
+      if (r.param < first || r.param >= first + count || r.depth == 0) continue;
+      q[r.param] += r.amount * r.depth * Value(k, r.source); moved = true;
+      if (r.param == FX_SEED && seed < 0) seed = 0;
+    }
+  }
+  if (moved) for (int i = first; i < first + count; ++i) q[i] = InRange(i, q[i]);
+  if (seed == 0 && q[FX_SEED] > .5f) seed = 1;
+  q[FX_SEED] = pressed;
+  bool freeze = q[FX_FREEZE] > .5f;
+  for (int k = 0; k < kNumParts; ++k) {
+    const Sequencer& s = part_[k].sequencer;
+    if (s.steers_seed()) seed = std::max(seed, int(s.seed()));
+    freeze |= s.freeze();
+  }
+  q[FX_FREEZE] = freeze;
+  buttons_ = (seed == 1) | freeze << 1;
+  return seed;
+}
+
 void Engine::Render(float* left, float* right) {
   const float* params = part_[0].params;
   ShareVoices();
@@ -216,7 +350,14 @@ void Engine::Render(float* left, float* right) {
     p.shared.tempo = float(tempo);
     p.shared.playing = run || (!Own() && host_playing_);
     if (p.shared.playing) p.shared.beats = beats;
-    p.sequencer.Process(p.params, run && p.count, beats, span, p.num_keys, p.newest, this);
+    Move(k);
+    const Keys keys = { p.keys, p.num_keys, p.newest };
+    p.entered = false;
+    p.sequencer.Process(p.params, p.add, run && p.count, beats, span, keys, this);
+    Repeats(k, span);
+    if (!p.sequencer.position()) p.live.count = 0;
+    // A step without a note gives its values to everything that still sounds.
+    if (p.entered && !p.played && p.live.count) for (int v = p.first; v < p.first + p.count; ++v) lock_[v] = p.live;
   }
   float fx_l[kBlock] = { 0 }, fx_r[kBlock] = { 0 };
   std::fill(left, left + kBlock, 0.0f);
@@ -224,11 +365,15 @@ void Engine::Render(float* left, float* right) {
   for (int k = 0; k < kNumParts; ++k)
     for (int v = part_[k].first; v < part_[k].first + part_[k].count; ++v) if (!voice_[v].active()) owner_[v] = k;
   for (int v = 0; v < kNumVoices; ++v) {
-    const Part& p = part_[owner_[v]];
+    Part& p = part_[owner_[v]];
     if (!voice_[v].active()) { voice_[v].IdleModulators(p.params, p.shared); level_[v] = -1; continue; }
     ToAnalog x;
     float l[kBlock], r[kBlock];
+    const Locks& own = key_[v] >= 128 ? lock_[v] : p.live;
+    float knob[kMaxLocks];
+    for (int i = 0; i < own.count; ++i) if (IsVoices(own.at[i].param)) { knob[i] = p.params[own.at[i].param]; p.params[own.at[i].param] = own.at[i].value; }
     voice_[v].Render(p.params, p.shared, &x);
+    for (int i = 0; i < own.count; ++i) if (IsVoices(own.at[i].param)) p.params[own.at[i].param] = knob[i];
     analog_[v].Process(x, l, r);
     const float gain = p.params[PART_LEVEL] * p.params[PART_LEVEL] * 1.5625f;     // 80 % = unchanged
     if (level_[v] < 0) send_[v] = x.send;
@@ -241,9 +386,13 @@ void Engine::Render(float* left, float* right) {
       fx_l[i] += send * l[i]; fx_r[i] += send * r[i];
     }
   }
-  effects_->Process(params, fx_l, fx_r, kBlock);
+  float knobs[EQ_ON - FX_DENSITY];
+  const int seed = MoveShared(knobs);
+  effects_->Process(params, seed, fx_l, fx_r, kBlock);
   for (int i = 0; i < kBlock; ++i) { left[i] += fx_l[i]; right[i] += fx_r[i]; }
   eq_.Process(params, left, right, kBlock);
+  std::copy(knobs, knobs + EQ_ON - FX_DENSITY, part_[0].params + FX_DENSITY);
+  for (int k = 0; k < kNumParts; ++k) Restore(k);
   const float target = params[VOLUME] * params[VOLUME] * 2.0f;
   for (int i = 0; i < kBlock; ++i) {
     volume_ += .002f * (target - volume_);

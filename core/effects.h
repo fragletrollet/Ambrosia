@@ -12,7 +12,8 @@ namespace xxl {
 class Effects {
  public:
   void Init();
-  void Process(const float* p, float* l, float* r, int size);   // in place
+  // In place. seed: -1 = only the button, 0 or 1 = the sequencer or the matrix plays it, beside the button.
+  void Process(const float* p, int seed, float* l, float* r, int size);
  private:
   void Configure(int quality);
   beads::Processor processor_;

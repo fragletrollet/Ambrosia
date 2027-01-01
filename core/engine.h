@@ -26,9 +26,13 @@ class Engine : private NoteSink {
 
   int SoundingMask() const;                        // bit n = voice n+1, for the panel's lights
   int position(int part) const { return part_[part].sequencer.position(); }
+  int buttons() const { return buttons_; }         // what the sequencers press: bit 0 SEED, bit 1 FREEZE
   int last_key() const { return last_key_; }       // key + 128 * a counter, for step recording
 
  private:
+  // The knobs for which a step has its own value, worked out when the step comes.
+  enum { kMaxLocks = 16 };
+  struct Locks { int count; struct { short param; float value; } at[kMaxLocks]; };
   struct Key { int id; float pitch; };
   struct Part {
     float params[NUM_PARAMS];                      // shared parameters are used from part 1 only
@@ -38,9 +42,20 @@ class Engine : private NoteSink {
     float last_note; bool pedal;
     int mode, last, first, count;                  // voices first..first+count-1
     Sequencer sequencer;
+    Locks live; bool entered, played;              // of the step that plays now
+    StepOffsets add;                               // from the matrix
+    float keys_chance;                             // KEYS_CHANCE with its modulation
+    struct Saved { short param; float value; } saved[kNumSlots + kMaxLocks]; int num_saved;      // knobs the matrix has moved for this block
+    struct Repeat { int id, left; float pitch, velocity; double wait, gap; } repeat[8];      // played notes that roll
   };
-  int SeqOn(int part, int offset, int key, float pitch, float velocity) override;
+  int SeqOn(int part, int offset, int key, float pitch, float shift, float velocity) override;
   void SeqOff(int part, int key) override { NoteOff(part, key); }
+  void SeqStep(int part, int step, bool branch) override;
+  void Move(int part);             // the matrix on what belongs to the whole part
+  void Restore(int part);
+  int MoveShared(float* saved);    // and on the effects and the master EQ, from all parts together
+  float Value(int part, int source) const;
+  void Repeats(int part, double span);
   void KeyDown(int part, int note, float velocity);
   void KeyUp(int part, int note);
   void Control(int part, int status, int a, int b);
@@ -59,10 +74,11 @@ class Engine : private NoteSink {
   OutputEq eq_;
   int owner_[kNumVoices];         // the part a voice plays for
   int key_[kNumVoices];           // which key it plays
+  Locks lock_[kNumVoices];        // what a note of the sequencer has got from its step, for as long as it sounds. Played notes follow the step
   bool held_[kNumVoices];         // released, but the pedal is down
   uint32_t age_[kNumVoices], clock_;
   float volume_, level_[kNumVoices], send_[kNumVoices];
-  int last_key_;
+  int last_key_, buttons_;
   bool host_, host_playing_; float host_bpm_; double host_beats_, own_beats_;
 };
 

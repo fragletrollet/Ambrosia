@@ -71,10 +71,24 @@ static float DejaVu(float v) {     // the dead zone round the middle, where the 
   return v < .47f ? v * 1.06382978723f : v > .53f ? .5f + (v - .53f) * 1.06382978723f : .5f;
 }
 
-void RandomLines::Process(const RandomSettings& s, double position, bool jump, bool* gate, float* volts) {
+float RandomLines::Draw(float uniform, float spread, float bias) { return BetaDistributionSample(std::min(uniform, .9999f), spread, bias); }
+float RandomLines::ToScale(float pitch, float root, int s) {
+  const float from = root + 12 * floorf((pitch - root) / 12), in = pitch - from;
+  float best = 0, gap = 99;
+  for (int i = 0; i <= 12; ++i) {
+    const bool octave = i == 12;
+    if (!octave && (kWeights[s][i] < 60)) continue;
+    const float at = octave ? 12 : 12 * kVolts[kTable[s]][i];
+    if (fabsf(at - in) < gap) { gap = fabsf(at - in); best = at; }
+  }
+  return from + best;
+}
+
+void RandomLines::Process(const RandomSettings& s, double position, double step, bool jump, bool* gate, float* volts) {
   TGenerator& t = d->t;
   bool reset = jump;
-  float frequency = float(position - d->position);
+  const double moved = position - d->position;
+  float frequency = float(fabs(moved - step) > .5 * step + 1e-3 ? step : moved);      // another rate: only the phase is pulled in
   d->position = position;
   if (jump) {
     frequency = 1e-4f;

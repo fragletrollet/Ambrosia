@@ -17,7 +17,7 @@ static bool Odd(float x,float lim){ return !(fabsf(x)<=lim); }
 void Look(Engine&e){ static int said=0; if(said>6) return; for(int v=0;v<16;++v){ Voice&o=e.voice_[v]; if(!o.active()) continue; 
  for(int i=0;i<2;++i) if(Odd(o.osc_[i].previous_note_,1e9)) {}
  if(Odd(o.note_,160)||Odd(o.drift_[0],2)) { ++said; printf("voice %d note %g target %g glide %g\n",v,o.note_,o.target_,o.smooth_[VOICE_GLIDE]); }
- for(int i=0;i<NUM_SOURCES;++i) if(Odd(o.source_[i],2.01f)){ ++said; const float*p=e.part_[e.owner_[v]].params; printf("voice %d source %d = %g  envtype %g %g %g amp %g\n",v,i,o.source_[i],p[ENV1_TYPE],p[ENV2_TYPE],p[ENV3_TYPE],p[AMP_TYPE]); }
+ for(int i=0;i<NUM_SLOT_SOURCES;++i) if(Odd(o.source_[i],2.01f)){ ++said; const float*p=e.part_[e.owner_[v]].params; printf("voice %d source %d = %g  envtype %g %g %g amp %g\n",v,i,o.source_[i],p[ENV1_TYPE],p[ENV2_TYPE],p[ENV3_TYPE],p[AMP_TYPE]); }
  } fflush(stdout); }
 int main(int c,char**v){
 #ifdef __SSE2__
