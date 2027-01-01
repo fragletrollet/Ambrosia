@@ -5,8 +5,29 @@ src,fonts,out=sys.argv[1:4]; T=tempfile.mkdtemp()
 s=open(src).read()
 # All lights off: the plugin draws them. Buttons keep their plain colour.
 s=s.replace('def led(x, y, col=\'#fff\', name=\'\', r=1.0):','def led(x, y, col=\'#fff\', name=\'\', r=1.0):\n    col=\'#fff\'')
-s=s.replace("('PLAY', LTEAL)","('PLAY', None)")
-for n in("('RANDOM', LTEAL)","('DRUMS', LPINK)","('BRANCH', LAMB)"): assert n in s; s=s.replace(n,n.split(',')[0]+', None)')
+# The slots of the depth knobs, and the lamps of the still picture.
+for a,b in(('fill="{SL[k]}" stroke="{INK if i == sel else "#7b858a"}" stroke-width="{.34 if i == sel else .2}"','fill="#fff" stroke="#7b858a" stroke-width=".2"'),('r="{.98 if i == sel else .72}"','r=".72"'),
+  ('fill="{SL[c]}" stroke="{INK if i == 0 else chr(35)+chr(55)*6}" stroke-width="{.34 if i == 0 else .2}"','fill="#fff" stroke="#7b858a" stroke-width=".2"'),('r="{.98 if i == 0 else .72}"','r=".72"'),
+  ("for n, c in (('layer all', '#ffb04d'), ('bar 1', '#ffb04d'), ('play', LTEAL)): add(lamp(n, c))","")): assert a in s,a; s=s.replace(a,b)
+# In the plugin the small things are larger than on the plate, where a finger and a part's body set the limits. Only their size
+# changes: every control keeps its place. What is smaller than the rest has a neighbour that is close.
+def big(a,b):
+    global s
+    assert s.count(a)==1,(s.count(a),a); s=s.replace(a,b)
+def tact_r(n): return 2.75 if n.startswith('multiply') else 2.9 if n.startswith(('segment','choose','mix')) else 2.7 if re.match('envelope [123]',n) else 3 if n.startswith(('fx','eq')) else 3.1
+def led_r(n,r): return 1.5 if n=='notes from' else 1.1 if n.startswith('fx ') and n.endswith('light') else 1 if re.match('envelope [123]|choose',n) else 1.2 if 'model' in n or n.startswith('segment') else 1.25
+import inspect
+big("def tact(x, y, name):","import re\n"+inspect.getsource(tact_r)+inspect.getsource(led_r)+"def tact(x, y, name):")
+big('r="2.3" fill="#2b3034"','r="{tact_r(name)}" fill="#2b3034"')
+big("def led(x, y, col=\'#fff\', name=\'\', r=1.0):\n    col=\'#fff\'","def led(x, y, col=\'#fff\', name=\'\', r=1.0):\n    col=\'#fff\'; r=led_r(name,r)")
+s=s.replace('r=".72"','r="1"')
+big("text(x+(2.9 if side else 3.3), y+(1.25 if side else .8), 'SLOT', 1.5 if side else 1.9,","text(x+(3.15 if side else 3.85), y+(1.35 if side else .85), 'SLOT', 1.75 if side else 2.1,")
+big("text(cx+3.6, y+.85, 'SOURCE', 2.2,","text(cx+4, y+.95, 'SOURCE', 2.45,")
+big("text(mx(x+16.5)-6.3, SB+.85, 'SOURCE', 1.9,","text(mx(x+16.5)-6.3, SB+.85, 'SOURCE', 2,")
+big("text(A1-6.3, SB+.85, 'SOURCE', 1.9,","text(A1-6.4, SB+.9, 'SOURCE', 2.15,")
+big("text(A2+3.5, SB+1.6, 'SLOT', 1.9,","text(A2+3.9, SB+1.95, 'SLOT', 2.15,")
+big("text(CX, EY+5.45, 'SOURCE', 2.2)","text(CX, EY+5.6, 'SOURCE', 2.45)")
+big("n, 1.72, sp=.02","n, 1.88, sp=.02")
 logo=os.path.join(os.path.dirname(os.path.abspath(src)),'unknown-cause-logo.svg')      # optional, see LOGO.md
 if os.path.exists(logo): shutil.copy(logo,T)
 open(T+'/p.py','w').write(s); subprocess.run([sys.executable,T+'/p.py',T],check=True,stdout=subprocess.DEVNULL)

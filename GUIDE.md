@@ -1,11 +1,11 @@
-# Ambrosia 0.10, a sixteen-voice synthesizer plugin
+# Ambrosia 0.12, a sixteen-voice synthesizer plugin
 
 A software version of a DIY hardware synth, so that it can be played before the boards exist.
 It is built on open-source code by Emilie Gillet. It is not a Mutable Instruments product.
 Source code: https://github.com/fragletrollet/Ambrosia
 
 ## Install on Windows (64 bit)
-1. Unzip `Ambrosia-0.10.1-windows.zip`.
+1. Unzip `Ambrosia-0.12.0-windows.zip`.
 2. Copy the whole folder `Ambrosia.vst3` to `C:\Program Files\Common Files\VST3`.
 3. Rescan plugins in your music program. It is listed as **Ambrosia**, maker Unknown Cause.
 
@@ -13,7 +13,7 @@ Source code: https://github.com/fragletrollet/Ambrosia
 
 ## Install on a Mac (macOS 11 or newer, Intel and Apple silicon)
 **The easy way: the installer**
-1. Close your music program and double-click `Ambrosia-0.10.1-mac-installer.pkg`. The file is not signed with a paid Apple certificate, so macOS stops it. Click Done.
+1. Close your music program and double-click `Ambrosia-0.12.0-mac-installer.pkg`. The file is not signed with a paid Apple certificate, so macOS stops it. Click Done.
 2. Open System Settings > Privacy & Security, scroll down, and click Open Anyway beside the name of the file. Confirm with your password.
 3. The installer opens. Click through it. Customize lets you leave out the VST3, the Audio Unit or the program.
 4. Start the music program. If Ambrosia isn't there, rescan the plugins.
@@ -21,7 +21,7 @@ Source code: https://github.com/fragletrollet/Ambrosia
 Everything goes into your own home folder, and nothing more needs to be unblocked. The program without a host is in `Applications` in your home folder.
 
 **By hand: the zip**
-1. Unzip `Ambrosia-0.10.1-mac.zip`.
+1. Unzip `Ambrosia-0.12.0-mac.zip`.
 2. In Finder choose Go > Go to Folder and type `~/Library/Audio/Plug-Ins`.
 3. Copy `Ambrosia.vst3` to the folder `VST3`, and `Ambrosia.component` to `Components` (Logic and GarageBand use that one).
 4. The files are not signed by Apple, so macOS blocks them. Open Terminal and paste this line:
@@ -33,45 +33,46 @@ To build it on your own Mac instead: `./build-mac.sh install`. Files built on th
 
 ## Using the panel
 - Drag knobs and sliders up and down. Shift = fine. Double-click = default value. The mouse wheel works too.
+- A value on the display can be dragged, or turned with the wheel, just like the knob below it.
 - The display follows the section you touch. PAGE shows more: modulation sources, tempo sync, EQ frequencies.
 - VOICE / MASTER in the EQ section chooses what its four knobs set: the EQ in every voice of the part, or the EQ of the finished mix. Both have
   frequencies and Q under the display (PAGE). VOLUME is the same in both.
-- SAVE stores your own presets, and PAGE after it loads them and the factory sounds. See Presets below.
+- SAVE stores your own presets, LOAD gets them and the factory sounds. See Presets below.
+- COPY, PASTE, CLEAR and UNDO work on the steps. MATRIX and SETUP open their own pages on the display.
 - Oscillator models: click a teal or pink symbol, or the light between them for the third (amber) bank.
-- The version number: press MIDI, or click the name AMBROSIA on the panel.
+- The version number: click the name AMBROSIA on the panel.
+- The window opens as large as the screen allows, and remembers the size you give it.
 
 ### Setting up modulation
 Think of a cable with an attenuverter: a source goes in, the knob sets how much, and in which direction.
-- The depth knobs are MOD and FM under the oscillators, VCA CV in MIX / RM, ENV in the filter, and the ENV and MOD sliders in the amp.
-- Click SOURCE in the section. Its light goes on, and all its knobs now choose what moves them, shown by one dot in the ring.
-  This works for every knob, also in EFFECTS and EQ, where no knob has a depth knob of its own.
-  The display shows all inputs of the section, and for the one you touched: source > destination and depth.
-  Touch another section to get the normal knobs back.
-- **How much**, without leaving the knob: drag it with the right mouse button (or hold Ctrl). On the hardware this is pressing the knob while turning it.
+- The depth knobs are MOD and FM under the oscillators, VCA CV in MIX / RM, MOD in the filter, and the ENV and MOD sliders in the amp.
+- **Three cables per knob**: the SLOT button beside a depth knob steps through its three slots, and the three lights under the knob show their sources. The ringed light is the slot the knob sets now.
+- **SOURCE**: click it in a section. Its light goes on, and the depth knobs now choose the source instead. Touch another section to get the normal knobs back.
+  ENVELOPE 1 to 3, MOD 1, MOD 2 and LFO 1 to 4 then pick themselves for the input you touched last.
+- **EFFECTS and EQ**: with SOURCE on, a knob chooses its source. Drag it with the right mouse button (or hold Ctrl) for how much.
+- Colours: teal = envelope, pink = modulator, blue = LFO, amber = velocity, key, wheel, pressure, follower, random, the sequencer or an oscillator, white = nothing.
+- **MOD 1, MOD 2, LFO 1 to 4** choose whose knobs the MODULATOR section shows. MOD 1 and 2 exist in every voice, the LFOs once for each part, and they always run.
 - When you touch a knob, the display also shows what moves it, such as `TIMBRE 50 % < ENV 2`.
 - The effects and the MASTER EQ exist once for all voices. They follow the voice that started last.
-- With SOURCE on, the ENVELOPE and MOD 1 2 buttons pick an envelope or modulator for the input you touched last.
-- The small light under a depth knob shows its source: teal = envelope, pink = modulator, amber = velocity, key, wheel, pressure,
-  follower, random or an oscillator, white = nothing. You can also drag that light, or use the mouse wheel on it, to change the source.
-- PAN and the second filter input have no knob for depth on the panel. Choose their source with SOURCE and the display knobs,
-  and set the depth on the display page of the section.
 
 ### All modulations in one list
-Press SOURCE twice in any section. Think of the list as all patch cables of the part at once. PAGE goes back.
+Press MATRIX. Think of the list as all patch cables of the part at once. PAGE goes back.
 
-**To add one, click `+ NEW MODULATION` and follow the display:**
-1. Touch the knob, slider or button that should move. It does not turn.
-2. Touch what moves it: the envelopes, the modulator, an oscillator, RANDOM, BRANCH or a step button. Display knob 2 has the full list.
-3. Turn display knob 4 for how much. It starts at 30 %, so you hear it at once.
+**To add one, scroll to an empty slot and fill in the line.** There are 32 slots, always in the list, and it opens at the first empty one.
+1. Click SOURCE in the line and pick one. The choices are sorted by section. Or touch it on the panel: the envelopes, the modulator, an oscillator or a step button.
+2. Pick TO in the same way, or touch the knob, slider or button that should move. It does not turn.
+3. Drag DEPTH up or down. It starts at 30 %, so you hear it at once.
 
-- Lines marked PANEL are the cables you made with the knobs of the panel. They are the same thing seen from two places: turn either, and both move.
-- Lines marked SLOT are the ones you added, up to sixteen. Display knob 1 picks the line (or click it), 2 the source, 3 the destination, 4 the depth, both ways.
-  Slots reach what has no MOD knob, such as HARMONICS, resonance, pan, FX SEND, the sliders of the envelopes, the modulators and the depth of FM.
-  Slots with the same destination add up. Double-click knob 1 to remove one.
-- Lines marked STEP are the own values of steps, see Parameter locks.
-- The sequencer is a source too: two CV lanes, the gate, the place in the step and in the pattern, BRANCH, random, and note and velocity of the sequence.
-  It is also a destination: transposition, length, velocity and chance of all steps, the RANDOM and DRUMS knobs, SEED and FREEZE. The EQs have both the gain and the frequency of each band in the list.
-- Slots are part of a sound, so they are saved with it. They work 4000 times a second; for FM and AM at audio rate use the panel's knobs.
+- The mouse wheel over the display scrolls. After a click on DEPTH the wheel turns that depth. X at the end of a line empties it.
+- With the knobs: display knob 1 picks the line, 2 the source, 3 the destination, 4 the depth, both ways. Press knob 2 or 3 to see the sorted list: then 2 picks the section and 3 what is in it.
+- Lines marked PANEL, below the slots, are the cables you made with the knobs of the panel. They are the same thing seen from two places: turn either, and both move.
+- Slots reach what has no MOD knob, such as HARMONICS, resonance, pan, FX SEND, the sliders of the envelopes, the modulators and the depth of FM.
+  Slots with the same destination add up.
+- Slots 2 and 3 of the depth knobs are lines in this list too.
+- Lines marked STEP are the own values of steps.
+- The sequencer is a source too: two CVs of each step, the gate, the place in the step and in the pattern, random, and note and velocity of the sequence.
+  It is also a destination: transposition, length, velocity and chance of all steps, the knobs of its row, SEED and FREEZE. The EQs have both the gain and the frequency of each band in the list.
+- Slots are part of a sound, so they are saved with it. They work 4000 times a second; for FM and AM at audio rate use slot 1 of the panel's knobs.
 
 ### Curves on the display
 - **MODULATOR**: the display draws two cycles of the wave you get, its name if it is a common one, and how long a cycle lasts. SHAPE at 65 % with SLOPE and
@@ -99,11 +100,11 @@ The last five factory sounds show this.
   SOUND (one part, with effects and master EQ) or SETUP (all parts, sequences and effects). Enter works like SAVE, Esc leaves the page.
 - **Replace**: a name that exists is only replaced after one more press of SAVE. Knob 4 picks an existing name. The replaced version is kept
   beside it with the ending `.old`.
-- **Load**: press SAVE, then PAGE, and turn display knob 2. Your own presets come first, then the factory ones.
+- **Load**: press LOAD and turn display knob 2. Your own presets come first, then the factory ones.
   Effects and master EQ only change when a sound is loaded into part 1. A setup replaces all parts.
-- **Undo**: browsing never loses what you changed by hand. Press display knob 4 to get it back, or turn it through the last 30.
+- **Going back**: browsing never loses what you changed by hand. Press display knob 4 to get it back, or turn it through the last 30.
   The list is forgotten when the window closes.
-- **Files**: press PAGE once more, then display knob 1, to open the folder. Windows: `Documents\Ambrosia`.
+- **Files**: press LOAD, then PAGE, then display knob 1, to open the folder. Windows: `Documents\Ambrosia`.
   Mac: `~/Library/Audio/Presets/Unknown Cause/Ambrosia`. The program and the plugin share it. To back up presets, or to move them between
   Windows and Mac, copy the files in `Sounds` and `Setups`. They are plain text, and the name of the file is the name of the preset.
 - The program without a host opens as you left it, with the sequencer stopped. Delete `Last session.ambsetup` to start afresh.
@@ -120,41 +121,45 @@ the effect run by itself again. A song does not store this state.
   A keyboard that another program is using may be blocked on Windows until that program lets it go.
 - The computer keyboard in the program without a host: A W S E D F T G Y H U J K O L P are the keys from C upwards, Z and X change octave.
   In a music program the plugin leaves the computer keyboard alone.
-- With the mouse, while the sequencer of the part is off: step buttons 1 to 16 are the white keys from C upwards.
 
-### Sequencer
-Every part has its own sequencer. PLAY starts them all.
-- **STEPS**: click a step button to switch it on or off. Drag it up or down to set its note. 
-  The display shows note, velocity and length; PAGE shows more. REC writes the notes you play into the steps.
-- **BRANCH**: gives each step a chance of doing something else: rest, octave up or down, fifth up, roll of 2 or 3, accent, random note, play only then, and more.
-  In RANDOM and DRUMS the BRANCH button lets the branches change those notes as well. PLAYED NOTES (last page) does it to the notes you play yourself.
-- **RANDOM**: random gates and notes. DEJA VU makes the pattern repeat itself, LENGTH sets how long the repeated pattern is.
-- **DRUMS**: a drum map. MAP X and MAP Y pick the style, the three FILL knobs the density of kick, snare and hi-hat.
-  Snare and hi-hat play on the next two parts, if those have voices.
-- KEYS (last STEPS page): play along, transpose the sequence, or run only while a key is held.
-- CLOCK: HOST follows the song, OWN uses the TEMPO knob. The standalone program always uses its own tempo.
+### Try this first
+1. Click steps 1, 5, 9 and 13, and press PLAY.
+2. **Right-click** a step, or click the number under it. The step is now held, and the top line of the display lights up: turn any knob, and only this step changes. Do the same again to let go.
+   With Shift you take more steps along.
+   A step with its own values blinks afterwards.
+3. Turn **RANDOM** up a little, then **DEJA VU** to the middle: what it just did repeats.
+4. Turn **CHANCE** down: fewer notes get through. Turn **FILL** up: a drum map adds hits between your steps.
+5. Press **AMP** or **FILTER** in TRIG SELECT and click steps: now they only trigger that envelope, without a new note.
+6. Play a keyboard, or send MIDI from your music program: CHANCE, RANDOM, TIMING and DEJA VU act on those notes too. SEQ / MIDI narrows them to one of the two.
 
-### Parameter locks: one step, its own sound
-Hold a step and turn any knob, and only that step changes. With the mouse: right-click the step, or press it for half a second, and it stays held.
-Click it again when you are done, or click another step to go on there.
-- **Knob, slider or button** (also oscillator model, sources, effects and EQ): the step gets its own value. The rings show the values of this step, and its own are bright.
-- **+ RANDOM**: now a knob sets how far it may stray on this step, in both directions. It works for NOTE, VELOCITY and LENGTH too (display knobs 1 to 3).
-  SPREAD and BIAS shape it, and DEJA VU decides if it repeats.
-- **+ BRANCH**: now the changes only count when the branch is taken. CHANCE: how often. EVERY: in which round, `4:4` is the last of every four.
-  Let BRANCH go and set another value, and the step switches between the two.
-- **SEED and FREEZE**: press them while the step is held, and the step presses them.
-- **Remove**: double-click or right-click the knob. Display knob 4 clears the whole step.
-- **REC** while the sequencer plays: turn a knob, and the steps that go by keep it.
+### The sequencer: one pattern
+Think of a patch: steps and FILL go into the ARP, then CHANCE, RANDOM and TIMING, then the voices. At zero a knob does nothing (CHANCE: at 100 %).
+- **Steps**: up to 64. LENGTH sets how many, BAR 1 to 4 chooses the sixteen you see. Each part has its own length and speed.
+- **A held step** on the display: note, velocity, length, WHEN; PAGE: three more notes for a chord, and early / late.
+  Turn a knob, and you can also set how far this step's value may stray, and when it counts. PAGE goes back.
+- **WHEN**: always, a chance, or in which round, such as `1:4`. The same list is used everywhere.
+- **TRIG SELECT**: what a step triggers. ALL is a normal note. AMP = envelope 1, FILTER = envelope 2, MOD = envelope 3 and the modulators.
+  A note step with AMP taken away changes the pitch without a new attack.
+- **REC**: stopped, every chord you play fills the next step. Playing, notes land on the step that is on, and knobs you turn are written too.
+- **ARP**: walks through the keys you hold, or the chord of a step.
+- **PATTERN**: 16 patterns, each for all eight parts. Click one on the display. While playing, it changes when part 1 starts over.
+- **COPY, PASTE, CLEAR** work on what you see: the held step, the bar, or, with PATTERN on, the whole pattern. **UNDO** goes back up to 100 changes.
+- **SCALE and ROOT**: turn RANDOM. SCALE is on its display page, ROOT on the page after it and on LENGTH's page, together with the speed of the part.
+- **CLOCK**, on TEMPO's page: HOST follows the song, OWN uses the TEMPO knob. The program without a host always uses its own tempo.
+- **Own values of steps** (parameter locks): up to 256 for each part and pattern. SETUP presets and songs store them, SOUND presets do not.
+  Not possible for: tempo, VOLUME, number of voices, and speed and length of the pattern. The factory setup "Parameter locks" shows them.
 
-A pink dot marks a step with changes. A note of the sequencer keeps its values until it has faded; notes you play follow the step that is on.
-A step without a note moves what already sounds. Each part stores 64 locks, and one step can change 16 knobs at a time. SETUP presets and songs store them, SOUND presets do not.
-Not lockable: tempo, VOLUME, number of voices, and rate and length of the sequence. The factory setup "Parameter locks" shows all of this.
-
-**CV lanes**: PAGE to STEP with sixteen columns: CV 1 and CV 2 are values for the matrix, drawn by dragging the step buttons.
+### Songs and presets from 0.9 and 0.10
+They open, and are converted once. Automation of the knobs keeps working.
+- **No sequencer**: sounds the same.
+- **STEPS**: notes, own values and branches become a pattern. They should sound the same, apart from what was random before too.
+- **RANDOM and DRUMS**: become FILL, RANDOM and DEJA VU. Related, but not the same notes. Keep the old version if a song depends on them.
+- Automation of single steps, and of the knobs only RANDOM and DRUMS had, does nothing any more.
+- What you save with 0.12 does not open properly in 0.10. Save under a new name if you want both.
 
 ### Parts
-PART and then step button 1 to 8 picks the part the panel shows. 16 voices are shared; a part without voices is silent.
-Four factory setups use several parts: SAVE, PAGE, display knob 1 to SETUP, then knob 2. They replace all parts.
+PART 1 to 8 choose the part the panel shows, and MUTE silences it. 16 voices are shared; a part without voices is silent.
+Four factory setups use several parts: LOAD, display knob 1 to SETUP, then knob 2. They replace all parts.
 
 ## What is original, what is modelled
 | Part | Source |
@@ -188,7 +193,7 @@ The CV/gate jacks.
 - Both at GitHub: Actions > Build > Run workflow. The results are put under Releases. It only runs when asked.
 
 `tools/fetch.sh` gets the exact versions of the Mutable Instruments code and DPF, and applies `tools/dpf.patch` to DPF: opening
-a song with this many parameters was slow, and MIDI keyboards plugged in later were not found.
+a song with this many parameters was slow, MIDI keyboards plugged in later were not found, and the plugin could not convert older songs.
 
 ## Licences
 The plugin as a whole: GPL3 or later (`LICENSE`), because it contains the drum map from Grids. Without `core/gpl/`, the code for this

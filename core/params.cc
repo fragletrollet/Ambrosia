@@ -7,7 +7,7 @@ namespace xxl {
 
 const ParamInfo kParams[NUM_PARAMS] = {
 #define X(id, name, label, lo, hi, def, kind) { #id, name, label, lo, hi, def, kind },
-  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X) XXL_SEQ2(X)
+  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X) XXL_SEQ2(X) XXL_LAST_SLOTS(X) XXL_CHAIN(X) XXL_LFOS(X)
 #undef X
 };
 
@@ -85,6 +85,11 @@ const Destination kDestinations[] = {
   // where the bands of both EQs are
   { "VOICE EQ LOW HZ", VEQ_LOW_F, 1 }, { "VOICE LO MID HZ", VEQ_LOMID_F, 1 }, { "VOICE HI MID HZ", VEQ_HIMID_F, 1 }, { "VOICE EQ HIGH HZ", VEQ_HIGH_F, 1 },
   { "MASTER LOW HZ", EQ_LOW_F, 1 }, { "MASTER LO MID HZ", EQ_LOMID_F, 1 }, { "MASTER HI MID HZ", EQ_HIMID_F, 1 }, { "MASTER HIGH HZ", EQ_HIGH_F, 1 },
+  // what every note goes through
+  { "NOTE CHANCE", CHAIN_CHANCE, 1 }, { "NOTE RANDOM", CHAIN_RANDOM, 1 }, { "NOTE TIMING", CHAIN_TIMING, 1 }, { "FILL", SEQ_FILL, 1 },
+#define LFO(n) { "LFO " #n " RATE", LFO##n##_RATE, 1 }, { "LFO " #n " SHAPE", LFO##n##_SHAPE, 1 }, { "LFO " #n " SLOPE", LFO##n##_SLOPE, 1 }, { "LFO " #n " SMOOTH", LFO##n##_SMOOTH, 1 }
+  LFO(1), LFO(2), LFO(3), LFO(4),
+#undef LFO
 };
 const int kNumDestinations = sizeof(kDestinations) / sizeof(kDestinations[0]);
 
@@ -96,7 +101,9 @@ const char* const kModelNames[24] = {
 
 static const char* const kSources[] = { "OFF", "ENV 1", "ENV 2", "ENV 3", "MOD 1", "MOD 2", "VELOCITY", "KEY",
   "WHEEL", "PRESSURE", "FOLLOWER", "RANDOM", "OSC A", "OSC B",
-  "STEP CV 1", "STEP CV 2", "STEP GATE", "STEP RAMP", "SEQ POSITION", "BRANCH", "SEQ RANDOM", "SEQ SLIDE", "SEQ NOTE", "SEQ VELOCITY" };
+  "STEP CV 1", "STEP CV 2", "STEP GATE", "STEP RAMP", "SEQ POSITION", "BRANCH", "SEQ RANDOM", "SEQ SLIDE", "SEQ NOTE", "SEQ VELOCITY", "LFO 1", "LFO 2", "LFO 3", "LFO 4" };
+static const char* const kDrum[] = { "KICK", "SNARE", "HAT", "COIN TOSS" };
+static const char* const kArp[] = { "OFF", "UP", "DOWN", "UP-DOWN", "RANDOM", "AS PLAYED" };
 static const char* const kTrig[] = { "AUTO", "ON", "OFF" };
 static const char* const kAmp[] = { "ENVELOPE", "VACTROL", "FOLLOWER", "COMPRESS" };
 static const char* const kEnv[] = { "ADSR", "STAGES", "TIDAL" };
@@ -124,7 +131,7 @@ static const char* const kNoteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", 
 bool IsPartParam(int p) { return p < FX_DENSITY || (p >= VOICE_MODE && p <= VOICE_WHEEL) || p >= PART_LEVEL; }
 // What later versions added, each block with a set for every part.
 struct Block { int first, size; };
-static const Block kLate[] = { { SLOT1_SRC, kMatrixSize }, { VEQ_LOW_F, kVoiceEqSize }, { SLOT9_SRC, kMoreSize }, { SEQ_BRANCH, kSeq2Size } };
+static const Block kLate[] = { { SLOT1_SRC, kMatrixSize }, { VEQ_LOW_F, kVoiceEqSize }, { SLOT9_SRC, kMoreSize }, { SEQ_BRANCH, kSeq2Size }, { SLOT17_SRC, kLastSize }, { CHAIN_FOR, kChainSize }, { LFO1_RATE, kLfoSize } };
 int HostIndex(int part, int p) {
   if (p >= kNumMain) {
     int at = kNumMain + (kNumParts - 1) * kPartSize;
@@ -158,14 +165,16 @@ bool IsStepped(Kind k) {
     case K_ENVTYPE: case K_SEGMENT: case K_RANGE: case K_SYNC: case K_QUALITY: case K_VOICEMODE:
     case K_SEQMODE: case K_DIV: case K_KEYS: case K_CLOCK: case K_GATES: case K_SCALE: case K_SPAN: case K_BRANCH:
     case K_NOTE: case K_BPM: case K_CHANNEL: case K_SLOTSRC: case K_DEST:
-    case K_VARY: case K_FOLLOW: case K_STEPTRIG: case K_WHEN: case K_EVERY: case K_LOCKSTEP: case K_LOCKTO: return true;
+    case K_VARY: case K_FOLLOW: case K_STEPTRIG: case K_WHEN: case K_EVERY: case K_LOCKSTEP: case K_LOCKTO: case K_CHAINFOR: case K_COND: case K_DRUM: case K_ARP: return true;
     default: return false;
   }
 }
 
 float TopOf(int p) {
   switch (kParams[p].kind) {
-    case K_SLOTSRC: return NUM_SLOT_SOURCES - 1;
+    case K_SLOTSRC: case K_SOURCE: return NUM_SLOT_SOURCES - 1;
+    case K_COND: return kNumWhens - 1;
+    case K_ARP: return kNumArps - 1;
     case K_DEST: return float(kNumDestinations - 1);
     case K_BRANCH: return kNumBranches - 1;
     case K_VARY: return kNumBranches;
@@ -182,9 +191,16 @@ void EveryOf(int i, int* which, int* of) {
   for (--i; i >= *of; ++*of) i -= *of;
   *which = i + 1;
 }
+bool IsTime(int w, float draw, long round, bool out) {
+  if (w <= W_ALWAYS || w >= kNumWhens) return true;
+  if (w < W_ROUND) return draw < .1f * w;
+  if (w >= W_ELSE) return out == (w == W_ELSE);
+  int which, of; EveryOf(w - W_ROUND + 1, &which, &of);
+  const long r = round % of;
+  return (r < 0 ? r + of : r) == which - 1;
+}
 bool IsLockable(int p) {
-  return p >= 0 && (p < FX_FREEZE || (p > FX_SEED && p < EQ_ON) || p == VOICE_DETUNE || p == VOICE_GLIDE || (p >= VEQ_LOW && p <= VEQ_HIGH) || (p >= VEQ_LOW_F && p <= VEQ_HIMID_Q) || (p >= RND_SPREAD && p <= DRUM_FILL3 && p != RND_LINES)
-      || (p >= STEP1_NOTE && p <= STEP1_GATE));      // the last three: only random, for the note itself
+  return p >= 0 && (p <= FX_SEED || (p >= CHAIN_CHANCE && p != PART_MUTE && p != PATTERN) || (p > FX_SEED && p < EQ_ON) || p == VOICE_DETUNE || p == VOICE_GLIDE || (p >= VEQ_LOW && p <= VEQ_HIGH) || (p >= VEQ_LOW_F && p <= VEQ_HIMID_Q) || p == RND_SPREAD || p == RND_BIAS || p == RND_DEJAVU || p == RND_SCALE || (p >= DRUM_X && p <= DRUM_CHAOS) || p == SEQ_SWING);
 }
 float LockedValue(int p, float place) {
   const float lo = kParams[p].min, v = lo + (place < 0 ? 0 : place > 1 ? 1 : place) * (TopOf(p) - lo);
@@ -223,8 +239,14 @@ void FormatParam(int index, float v, char* t, size_t n) {
     case K_DB: snprintf(t, n, "%+.1f dB", v * 15); break;
     case K_INT: snprintf(t, n, "%d", i); break;
     case K_ONOFF: snprintf(t, n, "%s", v > .5f ? "ON" : "OFF"); break;
-    case K_SOURCE: PICK(kSources); break;
-    case K_SLOTSRC: snprintf(t, n, i < NUM_SLOT_SOURCES ? "%s" : "(%s%d)", i < NUM_SLOT_SOURCES ? kSources[i] : "", i + 1); break;
+    case K_DRUM: PICK(kDrum); break;
+    case K_ARP: SOME(kArp, i, kNumArps); break;
+    case K_COND:
+      if (i <= 0) snprintf(t, n, "ALWAYS"); else if (i < W_ROUND) snprintf(t, n, "%d %%", 10 * i);
+      else if (i < W_ELSE) { int a, b; EveryOf(i - W_ROUND + 1, &a, &b); snprintf(t, n, "%d OF %d", a, b); }
+      else snprintf(t, n, "%s", i == W_ELSE ? "WITH ELSE" : i == W_NOT_ELSE ? "NOT ELSE" : "-");
+      break;
+    case K_SOURCE: case K_SLOTSRC: snprintf(t, n, i < NUM_SLOT_SOURCES ? "%s" : "(%s%d)", i < NUM_SLOT_SOURCES ? kSources[i] : "", i + 1); break;
     case K_DEST: if (i < kNumDestinations) snprintf(t, n, "%s", kDestinations[i].name); else snprintf(t, n, "(%d)", i + 1); break;
     case K_MODEL: PICK(kModelNames); break;
     case K_TRIG: PICK(kTrig); break;
@@ -247,6 +269,7 @@ void FormatParam(int index, float v, char* t, size_t n) {
     case K_FOLLOW: SOME(kFollow, i, 5); break;
     case K_STEPTRIG: SOME(kStepTrig, i, 4); break;
     case K_WHEN: PICK(kWhen); break;
+    case K_CHAINFOR: snprintf(t, n, "%s", i < 1 ? "SEQ" : i < 2 ? "MIDI" : "SEQ + MIDI"); break;
     case K_EVERY: if (i > 0 && i < kNumEvery) { int a, b; EveryOf(i, &a, &b); snprintf(t, n, "%d:%d", a, b); } else snprintf(t, n, i ? "(%d)" : "-", i + 1); break;
     case K_LOCKSTEP: if (!i) snprintf(t, n, "-"); else snprintf(t, n, i > 16 ? "STEP %d IF" : "STEP %d", (i - 1) % 16 + 1); break;
     case K_LOCKTO: snprintf(t, n, "%.24s", i > 0 && i <= NUM_PARAMS ? kParams[i - 1].name : "-"); break;

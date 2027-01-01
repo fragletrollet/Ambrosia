@@ -41,24 +41,32 @@ int main() {
   setlocale(LC_ALL, "de_DE.UTF-8");
   std::vector<float> a(kNumHost), b(kNumHost), c(kNumHost);
   for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); const ParamInfo& q = kParams[p]; a[i] = q.min + Rnd() * (q.max - q.min); if (IsStepped(q.kind)) a[i] = roundf(a[i]); if (p == FX_SEED) a[i] = 0; b[i] = c[i] = DefaultOf(part, p); }
-  const std::string setup = WriteSetup(a.data());
-  bool same = ReadSetup(setup, b.data());
+  auto random = [] { auto p = std::make_shared<PartPattern>(); p->length = 1 + rand() % 64; p->rate = rand() % 10;
+    for (PatternStep& s : p->step) if (rand() % 3) { s.bits = rand() % 16; s.note = rand() % 97 - 48; s.when = rand() % W_ELSE; s.chord[rand() % 3] = rand() % 49 - 24; s.micro = rand() % 101 - 50; s.velocity = (rand() % 101) / 100.f; s.length = rand() % 9 ? .25f * (1 + rand() % 9) : float(kTie); s.cv[rand() % 2] = Rnd() * 2 - 1; }
+    for (int i = 0; i < 300; ++i) { const int to = rand() % NUM_PARAMS; if (IsLockable(to)) p->Put({ short(rand() % 64), short(to), rand() % 9 ? Rnd() : -1, rand() % 2 ? 0 : Rnd(), (unsigned char)(rand() % 3 ? 0 : rand() % kNumWhens) }); }
+    return p; };
+  Bank bank, back;
+  for (int i = 0; i < 20; ++i) bank.at[rand() % kNumPatterns][rand() % kNumParts] = random();
+  // What belonged to the sequencer before 0.11 is not written down any more.
+  for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); if (p == SEQ_MODE || p == KEYS_CHANCE || (p >= STEP1_ON && p <= STEP16_BRANCH) || (p >= STEP1_CV1 && p < SLOT17_SRC)) a[i] = DefaultOf(part, p); }
+  const std::string setup = WriteSetup(a.data(), bank);
+  bool same = ReadSetup(setup, b.data(), &back);
   for (int i = 0; i < kNumHost; ++i) same = same && fabsf(a[i] - b[i]) < 2e-7f * (1 + fabsf(a[i]));
   Check(same, "a setup comes back as it was");
-  Check(WriteSetup(b.data()) == setup, "writing it again gives the same file");
+  Check(WriteSetup(b.data(), back) == setup, "writing it again gives the same file");
   const std::string sound = WriteSound(a.data(), 2);
   Check(ReadSound(sound, 4, c.data()), "a sound of part 3 is read into part 5");
   same = true; bool others = true;
   for (int i = 0; i < kNumHost; ++i) {
     int part, p; FromHost(i, &part, &p);
-    if (part == 4 && (p < kNumOld || (p >= kNumMain && p < SEQ_BRANCH)) && p != VOICE_COUNT) same = same && fabsf(c[i] - a[HostIndex(2, p)]) < 2e-7f * (1 + fabsf(c[i]));
+    if (part == 4 && (p < kNumOld || (p >= kNumMain && p < SEQ_BRANCH) || (p >= SLOT17_SRC && p < CHAIN_FOR) || p >= LFO1_RATE) && p != VOICE_COUNT) same = same && fabsf(c[i] - a[HostIndex(2, p)]) < 2e-7f * (1 + fabsf(c[i]));
     else others = others && c[i] == DefaultOf(part, p);
   }
   Check(same && others, "only the sound of part 5 has changed");
   const std::vector<float> before = b;
-  Check(!ReadSetup(setup.substr(0, setup.size() / 2), b.data()) && !ReadSetup("", b.data()) && !ReadSetup(sound, b.data()) && !ReadSound(setup, 0, b.data()) && b == before, "half a file, no file and the wrong kind change nothing");
+  Check(!ReadSetup(setup.substr(0, setup.size() / 2), b.data(), &back) && !ReadSetup("", b.data(), &back) && !ReadSetup(sound, b.data(), &back) && !ReadSound(setup, 0, b.data()) && b == before, "half a file, no file and the wrong kind change nothing");
   Check(ReadSound("#own 1 x\r\nXXL Synth sound 1\r\nNEW_KNOB 0.5\r\nFILTER_FREQ 7\r\nend\r\n", 0, b.data()) && b[FILTER_FREQ] == 1, "unknown lines are skipped, values are kept in range");
-  for (int k = 0; k < 20000; ++k) { std::string s = k % 2 ? setup.substr(0, 2000) + "end\n" : sound; for (int n = 0; n < 4; ++n) s[rand() % s.size()] = char(rand()); ReadSound(s, k % 8, b.data()); if (k % 100 == 1) ReadSetup(s, b.data()); }
+  for (int k = 0; k < 20000; ++k) { std::string s = k % 2 ? setup.substr(0, 2000) + "end\n" : sound; for (int n = 0; n < 4; ++n) s[rand() % s.size()] = char(rand()); ReadSound(s, k % 8, b.data()); if (k % 100 == 1) ReadSetup(s, b.data(), &back); }
   same = true; for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); same = same && b[i] >= kParams[p].min && b[i] <= kParams[p].max; }
   Check(same, "damaged files never give values out of range");
   Check(CleanName(" a/b:c ") == "abc" && CleanName("con") == "con 1" && CleanName("COM1") == "COM 1" && CleanName("../..").empty() && CleanName("B\xc3\xb8" "rk") == "Brk" && CleanName("123456789012345678901234").size() == 20, "file names");
@@ -76,6 +84,16 @@ int main() {
     Check(library::Adopt(from, to) == to && fs::exists(base / "Ambrosia/Sounds/one.xxlsound") && fs::exists(base / "XXL Synth/Sounds/one.xxlsound"), "old presets are copied, and stay");
     { std::ofstream f(base / "XXL Synth/Sounds/two.xxlsound"); f << "2"; }
     Check(library::Adopt(from, to) == to && !fs::exists(base / "Ambrosia/Sounds/two.xxlsound"), "only once");
+    const fs::path test = base / "Ambrosia Test";
+    auto Put = [](const fs::path& f, const char* t) { fs::create_directories(f.parent_path()); std::ofstream(f) << t; };
+    auto Has = [](const fs::path& f, const char* t) { std::ifstream i(f); std::string s((std::istreambuf_iterator<char>(i)), std::istreambuf_iterator<char>()); return s == t; };
+    Put(test / "Sounds/one.ambsound", "1"); Put(test / "Sounds/mine.ambsound", "new"); Put(test / "Setups/song.ambsetup", "changed"); Put(test / "Last session.ambsetup", "left");
+    Put(base / "Ambrosia/Sounds/one.ambsound", "1"); Put(base / "Ambrosia/Setups/song.ambsetup", "before");
+    library::Bring(test.u8string(), to);
+    Check(Has(base / "Ambrosia/Sounds/mine.ambsound", "new") && Has(base / "Ambrosia/Setups/song.ambsetup", "before") && Has(base / "Ambrosia/Setups/song (test).ambsetup", "changed")
+      && Has(base / "Ambrosia/Setups/Ambrosia Test session.ambsetup", "left") && !fs::exists(base / "Ambrosia/Sounds/one (test).ambsound"), "presets of the test version come along, and replace nothing");
+    fs::remove(base / "Ambrosia/Sounds/mine.ambsound"); library::Bring(test.u8string(), to);
+    Check(!fs::exists(base / "Ambrosia/Sounds/mine.ambsound"), "but only once");
     fs::remove_all(base); }
   Check(library::List(library::SOUND).empty() && !library::Read(library::SOUND, "x", &text), "an empty folder");
   Check(library::Write(library::SOUND, "b one", "1") && library::Write(library::SOUND, "A two", "2") && library::Write(library::SOUND, "b one", "3"), "write");

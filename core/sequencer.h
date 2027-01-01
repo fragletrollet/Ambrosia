@@ -1,85 +1,67 @@
-// The sequencer of one part: sixteen steps with a branch each, random notes, or drums.
-// Position comes from outside in quarter notes, so it follows a song that loops or jumps.
-// Every step also has two control voltages and can press SEED or FREEZE of the effects, whatever plays the notes.
+// The sequencer of one part: one pattern of up to 64 steps, FILL between them, and the arpeggiator, which also takes the
+// keys. Position comes from outside in quarter notes, so it follows a song that loops or jumps.
+// A step is prepared first: all that is random about it is decided and its notes go to the chain (core/chain.h), up to half
+// a step early if they are to come early. Then it is entered: its values count for the sources, the knobs and the buttons.
 #pragma once
 #include <cstdint>
-#include <memory>
 
 #include "core/gpl/drum_map.h"
 #include "core/params.h"
+#include "core/pattern.h"
 
 namespace xxl {
 
-struct NoteSink {
-  virtual ~NoteSink() {}
-  // offset: 0 = the sequencer's own part, 1 and 2 = the parts after it. Returns the part that got the note.
-  // shift: how far a branch has moved the pitch, for a part that plays its own root.
-  virtual int SeqOn(int part, int offset, int key, float pitch, float shift, float velocity) = 0;
-  virtual void SeqOff(int part, int key) = 0;
-  // The sources below have new values. What they modulate in the sequencer has to follow before the step plays.
-  // step: 0..15 once the branch is decided too, -1 before.
-  virtual void SeqStep(int part, int step, bool branch) {}
+// What the sequencer plays on. Random values come from there too, so that DEJA VU brings all of a step back together.
+struct Conductor {
+  virtual ~Conductor() {}
+  // Step `step` of the pattern is being prepared. From here to SeqPrepared the knobs are as this step has them.
+  // round: how many times the pattern has gone round.
+  virtual void SeqPrepare(int part, const PartPattern& pattern, int step, long round) = 0;
+  virtual float SeqDraw(int part, int n) = 0;              // 0..1, for the step that is being prepared
+  virtual bool SeqTime(int part, int when, int n) = 0;     // does it happen? n: number of the draw
+  // early: how long until the note is due. length: in quarter notes, negative = until the next note. layers: T_AMP >> 1 and so on.
+  virtual void SeqNote(int part, float pitch, float velocity, double size, double early, double length, int layers) = 0;
+  virtual void SeqPrepared(int part) = 0;
+  // The prepared step begins. fire: layers without a note. Sources have new values already.
+  virtual void SeqEnter(int part, int step, int fire, double length) = 0;
+  // The arpeggiator. keys: from the keyboard, otherwise from the step that plays.
+  virtual void ArpNote(int part, bool keys, float pitch, float velocity, double size, double length, int layers) = 0;
+  virtual float ArpDraw(int part) = 0;
 };
 
-// What the matrix adds to every step.
-struct StepOffsets { float transpose, length, velocity, chance; };
-struct Keys { const int* down; int count; float newest; };      // on the keyboard. newest: the last one pressed, or -1
-
-class RandomLines;    // the random generators with their state
+struct StepOffsets { float transpose, length, velocity, chance; };      // what the matrix adds to every step
+struct Keys { const int* down; const float* velocity; int count; float newest; bool arp; };      // on the keyboard. newest: the last one pressed, or -1. arp: they are for the arpeggiator
 
 class Sequencer {
  public:
-  Sequencer();
-  ~Sequencer();
+  Sequencer() { Init(0); }
   void Init(int part);
-  // One control block.
-  void Process(const float* p, const StepOffsets& add, bool run, double beats, double step_beats, const Keys& keys, NoteSink* sink);
-  // A note from the keyboard goes through a branch as well. false: it does not sound. hits: how often it plays.
-  bool Vary(const float* p, float chance, float* pitch, float* velocity, int* hits);
+  // One control block. now, next: the pattern, and the one that takes over at `change` quarter notes.
+  void Process(const float* p, const StepOffsets& add, const PartPattern& now, const PartPattern& next, double change, bool run, double beats, double step_beats, const Keys& keys, Conductor* out);
 
-  int position() const { return position_; }     // 1..16, 0 = stopped
-  float Also(const float* p, int n) const;       // more random values for the same step, -1..1. With DEJA VU they come back together
-  const float* sources() const { return source_; }       // kNumSeqSources values, from SRC_STEP_CV1
-  // The effects buttons. Steers: some step presses SEED, so the grains wait for it.
-  bool steers_seed() const { return steers_seed_; }
-  bool seed() const { return seed_left_ > 0; }
-  bool freeze() const { return freeze_; }
+  int position() const { return position_; }               // 1..64, 0 = stopped
+  const float* sources() const { return source_; }         // kNumSeqSources values, from SRC_STEP_CV1
+  float* lfos() { return source_ + SRC_LFO1 - SRC_STEP_CV1; }
+  void SetRandom(float v) { source_[SRC_SEQ_RANDOM - SRC_STEP_CV1] = random_ = v; }      // a played note has a new one
+  void Sounds(bool on) { source_[SRC_STEP_GATE - SRC_STEP_CV1] = on; }
+  double size() const { return size_; }                    // of a step
 
  private:
-  struct Line {
-    int key, part; double left; bool tied, timed;
-    int roll; double roll_left, roll_gap; float pitch, shift, velocity, gate; int offset;      // repeats that are still to come
-  };
-  struct Note { float pitch, velocity; double size; float gate; bool tie, timed; };      // size: length of the step in quarter notes
-  void Play(int line, int offset, float pitch, float shift, float velocity, double beats, bool tie, bool timed, NoteSink* sink);
-  void Hit(const float* p, int line, int offset, int branch, Note note, float root, NoteSink* sink);
-  void Release(int line, NoteSink* sink);
-  void Steps(const float* p, const StepOffsets& add, double beats, const Keys& keys, NoteSink* sink);
-  void Drums(const float* p, const StepOffsets& add, double beats, const Keys& keys, NoteSink* sink);
-  void Random(const float* p, const StepOffsets& add, double beats, double step_beats, const Keys& keys, NoteSink* sink);
-  bool Enter(const float* p, const StepOffsets& add, long n, int step, double at, double size, NoteSink* sink);
-  void Load(const float* p, int step);
-  void Ramp(double phase, int step, int length);
-  float Base(const float* p, const StepOffsets& add, const Keys& keys);
-  float Chance(uint32_t* seed);
-  float Draw(const float* p);
-  void Loosen(const float* p, int step);         // how random the note of this step is
+  struct Arp { bool on, keys; int note[16], count, at; float velocity; double next, end, size; int layers; };
+  void Prepare(const float* p, const StepOffsets& add, const PartPattern& pattern, long n, double early, double span, const Keys& keys, Conductor* out);
+  void Enter(const PartPattern& pattern, long n, double at, bool play, Conductor* out);
+  void Arpeggio(const float* p, Arp* a, double beats, double span, Conductor* out);
+  float Base(const float* p, const StepOffsets& add, const Keys& keys, Conductor* out);
 
-  int part_, mode_, position_, branch_, arp_;
-  bool running_, jump_, rate_moved_, silent_;
-  double expected_, size_, started_;
-  long last_, last_hit_;
-  Line line_[3];
-  bool gate_[3];
-  uint32_t seed_, seed2_;
-  float history_[16]; int drawn_;      // for DEJA VU
-  float random_, random_before_, uniform_;
-  float random_note_, random_velocity_, random_gate_;
-  float source_[kNumSeqSources];
-  double seed_left_;
-  bool freeze_, steers_seed_;
+  int part_, position_, walk_;
+  bool running_;
+  double expected_, size_;
+  long entered_, prepared_;
+  // of the step that is prepared
+  int fire_; double length_; bool taken_; float next_random_; Arp next_arp_;
+  Arp step_arp_, key_arp_;
+  float random_, random_before_, source_[kNumSeqSources];
   DrumMap drums_;
-  std::unique_ptr<RandomLines> lines_;
 };
 
 }  // namespace xxl

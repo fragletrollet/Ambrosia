@@ -18,7 +18,8 @@ enum Kind : unsigned char {
   K_SOURCE, K_MODEL, K_TRIG, K_AMPTYPE, K_ENVTYPE, K_SEGMENT, K_RANGE, K_SYNC, K_QUALITY, K_VOICEMODE,
   K_EQHZ1, K_EQHZ2, K_EQHZ3, K_EQHZ4, K_Q, K_PAN, K_GLIDE, K_MODE,
   K_SEQMODE, K_DIV, K_KEYS, K_CLOCK, K_GATES, K_SCALE, K_SPAN, K_BRANCH, K_NOTE, K_BPM, K_CHANNEL, K_LENGTH,
-  K_SLOTSRC, K_DEST, K_VARY, K_FOLLOW, K_STEPTRIG, K_WHEN, K_EVERY, K_LOCKSTEP, K_LOCKTO
+  K_SLOTSRC, K_DEST, K_VARY, K_FOLLOW, K_STEPTRIG, K_WHEN, K_EVERY, K_LOCKSTEP, K_LOCKTO, K_CHAINFOR,
+  K_COND, K_DRUM, K_ARP
 };
 
 struct ParamInfo {
@@ -44,9 +45,9 @@ struct ParamInfo {
   X(OSC_##L##_TRIG, "Osc " #L " Trigger", "TRIGGER", 0, 2, 0, K_TRIG) \
   X(OSC_##L##_DECAY, "Osc " #L " LPG decay", "DECAY", 0, 1, .5f, K_UNI) \
   X(OSC_##L##_COLOUR, "Osc " #L " LPG colour", "COLOUR", 0, 1, .5f, K_UNI) \
-  X(OSC_##L##_TIMBRE_SRC, "Osc " #L " Timbre source", "TIMBRE SRC", 0, 13, 2, K_SOURCE) \
-  X(OSC_##L##_FM_SRC, "Osc " #L " FM source", "FM SRC", 0, 13, 4, K_SOURCE) \
-  X(OSC_##L##_MORPH_SRC, "Osc " #L " Morph source", "MORPH SRC", 0, 13, 4, K_SOURCE)
+  X(OSC_##L##_TIMBRE_SRC, "Osc " #L " Timbre source", "TIMBRE SRC", 0, 63, 2, K_SOURCE) \
+  X(OSC_##L##_FM_SRC, "Osc " #L " FM source", "FM SRC", 0, 63, 4, K_SOURCE) \
+  X(OSC_##L##_MORPH_SRC, "Osc " #L " Morph source", "MORPH SRC", 0, 63, 4, K_SOURCE)
 
 #define XXL_SEG(X, E, N, time, shape, type) \
   X(ENV##E##_TIME##N, "Env " #E " Time " #N, "TIME " #N, 0, 1, time, K_TIME) \
@@ -81,10 +82,10 @@ struct ParamInfo {
   X(MUL_AB_MOD, "RM VCA CV", "RM VCA CV", -1, 1, 0, K_BIP) \
   X(MUL_POST, "Post Level", "POST LEVEL", -1, 1, 1, K_BIP) \
   X(MUL_POST_MOD, "Post VCA CV", "POST VCA CV", -1, 1, 0, K_BIP) \
-  X(MUL_A_SRC, "Mix A CV source", "A CV SRC", 0, 13, 4, K_SOURCE) \
-  X(MUL_B_SRC, "Mix B CV source", "B CV SRC", 0, 13, 4, K_SOURCE) \
-  X(MUL_AB_SRC, "RM CV source", "RM CV SRC", 0, 13, 2, K_SOURCE) \
-  X(MUL_POST_SRC, "Post CV source", "POST CV SRC", 0, 13, 13, K_SOURCE) \
+  X(MUL_A_SRC, "Mix A CV source", "A CV SRC", 0, 63, 4, K_SOURCE) \
+  X(MUL_B_SRC, "Mix B CV source", "B CV SRC", 0, 63, 4, K_SOURCE) \
+  X(MUL_AB_SRC, "RM CV source", "RM CV SRC", 0, 63, 2, K_SOURCE) \
+  X(MUL_POST_SRC, "Post CV source", "POST CV SRC", 0, 63, 13, K_SOURCE) \
   XXL_OSC(X, B, 0, 0, .5f, .5f, .5f) \
   X(FILTER_FREQ, "Filter Frequency", "FREQUENCY", 0, 1, .75f, K_HZ) \
   X(FILTER_RESO, "Filter Resonance", "RESONANCE", 0, 1, .1f, K_UNI) \
@@ -93,9 +94,9 @@ struct ParamInfo {
   X(FILTER_KEY, "Filter Key", "KEY", 0, 1, .3f, K_UNI) \
   X(FILTER_DRIVE, "Filter Drive", "DRIVE", 0, 1, .25f, K_UNI) \
   X(FILTER_FOLD, "Filter Fold", "FOLD", 0, 1, 0, K_UNI) \
-  X(FILTER_ENV_SRC, "Filter env source", "ENV SRC", 0, 13, 2, K_SOURCE) \
+  X(FILTER_ENV_SRC, "Filter env source", "ENV SRC", 0, 63, 2, K_SOURCE) \
   X(FILTER_MOD, "Filter Mod", "MOD", -1, 1, 0, K_BIP) \
-  X(FILTER_MOD_SRC, "Filter mod source", "MOD SRC", 0, 13, 4, K_SOURCE) \
+  X(FILTER_MOD_SRC, "Filter mod source", "MOD SRC", 0, 63, 4, K_SOURCE) \
   X(AMP_RESPONSE, "Amp Response", "RESPONSE", 0, 1, .7f, K_UNI) \
   X(AMP_TYPE, "Amp Type", "TYPE", 0, 3, 0, K_AMPTYPE) \
   X(AMP_ENV, "Amp Envelope", "ENV", 0, 1, 1, K_UNI) \
@@ -105,10 +106,10 @@ struct ParamInfo {
   X(AMP_PAN, "Pan", "PAN", -1, 1, 0, K_PAN) \
   X(AMP_SPREAD, "Stereo spread", "SPREAD", 0, 1, .4f, K_UNI) \
   X(AMP_FX, "FX send", "FX SEND", 0, 1, .35f, K_UNI) \
-  X(AMP_ENV_SRC, "Amp env source", "ENV SRC", 0, 13, 1, K_SOURCE) \
-  X(AMP_MOD_SRC, "Amp mod source", "MOD SRC", 0, 13, 4, K_SOURCE) \
+  X(AMP_ENV_SRC, "Amp env source", "ENV SRC", 0, 63, 1, K_SOURCE) \
+  X(AMP_MOD_SRC, "Amp mod source", "MOD SRC", 0, 63, 4, K_SOURCE) \
   X(AMP_PAN_MOD, "Pan mod", "PAN MOD", -1, 1, 0, K_BIP) \
-  X(AMP_PAN_SRC, "Pan source", "PAN SRC", 0, 13, 5, K_SOURCE) \
+  X(AMP_PAN_SRC, "Pan source", "PAN SRC", 0, 63, 5, K_SOURCE) \
   X(VEQ_LOW, "Voice EQ low", "LOW", -1, 1, 0, K_DB) \
   X(VEQ_LOMID, "Voice EQ lo mid", "LO MID", -1, 1, 0, K_DB) \
   X(VEQ_HIMID, "Voice EQ hi mid", "HI MID", -1, 1, 0, K_DB) \
@@ -243,9 +244,48 @@ struct ParamInfo {
   XXL_LOCKS8(X, 33, 34, 35, 36, 37, 38, 39, 40) XXL_LOCKS8(X, 41, 42, 43, 44, 45, 46, 47, 48) \
   XXL_LOCKS8(X, 49, 50, 51, 52, 53, 54, 55, 56) XXL_LOCKS8(X, 57, 58, 59, 60, 61, 62, 63, 64)
 
+// Slots 17 to 32, behind everything else again.
+#define XXL_LAST_SLOTS(X) XXL_SLOT(X, 17) XXL_SLOT(X, 18) XXL_SLOT(X, 19) XXL_SLOT(X, 20) XXL_SLOT(X, 21) XXL_SLOT(X, 22) XXL_SLOT(X, 23) XXL_SLOT(X, 24) \
+  XXL_SLOT(X, 25) XXL_SLOT(X, 26) XXL_SLOT(X, 27) XXL_SLOT(X, 28) XXL_SLOT(X, 29) XXL_SLOT(X, 30) XXL_SLOT(X, 31) XXL_SLOT(X, 32)
+
+// What every note goes through, from the sequencer, from the keyboard or both: see core/chain.h. DEJA VU, SPREAD, BIAS, SCALE and ROOT are those of above.
+#define XXL_CHAIN(X) \
+  X(CHAIN_FOR, "Chance and random for", "FOR", 0, 2, 2, K_CHAINFOR) \
+  X(CHAIN_LOOP, "Deja vu Loop", "LOOP", 1, 16, 8, K_INT) \
+  X(CHAIN_CHANCE, "Notes Chance", "CHANCE", 0, 1, 1, K_UNI) \
+  X(CHAIN_RANDOM, "Notes Random", "RANDOM", 0, 1, 0, K_UNI) \
+  X(CHAIN_TIMING, "Notes Timing", "TIMING", 0, 1, 0, K_UNI) \
+  X(CHAIN_ELSE, "Notes Else", "ELSE", 0, 15, 0, K_BRANCH) \
+  X(CHAIN_NOTES, "Notes Few", "NOTES", 0, 1, 0, K_UNI) \
+  X(CHAIN_VELOCITY, "Notes Velocity random", "VEL RND", 0, 1, 0, K_UNI) \
+  X(CHAIN_LENGTH, "Notes Length random", "LEN RND", 0, 1, 0, K_UNI) \
+  X(CHAIN_CHANCE_WHEN, "Chance When", "WHEN", 0, 63, 0, K_COND) \
+  X(CHAIN_RANDOM_WHEN, "Random When", "WHEN", 0, 63, 0, K_COND) \
+  X(CHAIN_TIMING_WHEN, "Timing When", "WHEN", 0, 63, 0, K_COND) \
+  X(SEQ_FILL, "Fill", "FILL", 0, 1, 0, K_UNI) \
+  X(SEQ_FILL_LINE, "Fill Rhythm", "RHYTHM", 0, 3, 2, K_DRUM) \
+  X(SEQ_FILL_WHEN, "Fill When", "WHEN", 0, 63, 0, K_COND) \
+  X(ARP_MODE, "Arp Mode", "MODE", 0, 7, 0, K_ARP) \
+  X(ARP_SPEED, "Arp Speed", "SPEED", 0, 9, 7, K_DIV) \
+  X(ARP_RANGE, "Arp Range", "OCTAVES", 1, 4, 1, K_INT) \
+  X(ARP_WHEN, "Arp When", "WHEN", 0, 63, 0, K_COND) \
+  X(PART_MUTE, "Part Mute", "MUTE", 0, 1, 0, K_ONOFF) \
+  X(PATTERN, "Pattern", "PATTERN", 1, 16, 1, K_INT)
+// Four simple modulators for every part, always running. In the order of MOD 1 and 2, with RESTART where those have CYCLE.
+#define XXL_LFO(X, N, rate) \
+  X(LFO##N##_RATE, "LFO " #N " Rate", "RATE", 0, 1, rate, K_UNI) \
+  X(LFO##N##_SHAPE, "LFO " #N " Shape", "SHAPE", 0, 1, .65f, K_UNI) \
+  X(LFO##N##_SLOPE, "LFO " #N " Slope", "SLOPE", 0, 1, .5f, K_UNI) \
+  X(LFO##N##_SMOOTH, "LFO " #N " Smooth", "SMOOTH", 0, 1, .5f, K_UNI) \
+  X(LFO##N##_SHIFT, "LFO " #N " Shift", "SHIFT", -1, 1, 0, K_BIP) \
+  X(LFO##N##_RANGE, "LFO " #N " Range", "RANGE", 0, 1, 0, K_RANGE) \
+  X(LFO##N##_RESTART, "LFO " #N " Restart", "RESTART", 0, 1, 0, K_ONOFF) \
+  X(LFO##N##_SYNC, "LFO " #N " Tempo sync", "SYNC", 0, 11, 0, K_SYNC)
+#define XXL_LFOS(X) XXL_LFO(X, 1, .5f) XXL_LFO(X, 2, .4f) XXL_LFO(X, 3, .3f) XXL_LFO(X, 4, .65f)
+
 enum Param {
 #define X(id, name, label, lo, hi, def, kind) id,
-  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X) XXL_SEQ2(X)
+  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X) XXL_SEQ2(X) XXL_LAST_SLOTS(X) XXL_CHAIN(X) XXL_LFOS(X)
 #undef X
   NUM_PARAMS
 };
@@ -255,28 +295,29 @@ extern const ParamInfo kParams[NUM_PARAMS];
 enum Source {
   SRC_OFF, SRC_ENV1, SRC_ENV2, SRC_ENV3, SRC_MOD1, SRC_MOD2, SRC_VELOCITY, SRC_KEY,
   SRC_WHEEL, SRC_PRESSURE, SRC_FOLLOWER, SRC_RANDOM, SRC_OSC_A, SRC_OSC_B, NUM_SOURCES,
-  // From here on only for the slots of the matrix. These come from the sequencer of the part.
+  // From here on one value for the whole part: from its sequencer and its four LFOs.
   SRC_STEP_CV1 = NUM_SOURCES, SRC_STEP_CV2, SRC_STEP_GATE, SRC_STEP_RAMP, SRC_POSITION, SRC_BRANCH,
-  SRC_SEQ_RANDOM, SRC_SEQ_SLIDE, SRC_SEQ_NOTE, SRC_SEQ_VELOCITY, NUM_SLOT_SOURCES,
+  SRC_SEQ_RANDOM, SRC_SEQ_SLIDE, SRC_SEQ_NOTE, SRC_SEQ_VELOCITY,
+  SRC_LFO1, SRC_LFO2, SRC_LFO3, SRC_LFO4, NUM_SLOT_SOURCES,
   SRC_AUDIO_IN = 32                // the audio input of the voice's channel. For the hardware, not selectable yet.
 };
 const int kNumSeqSources = NUM_SLOT_SOURCES - SRC_STEP_CV1;
 
 // Parts. Parameters 0..kNumMain-1 are part 1 and the shared ones, in the order of version 0.1.
-// Parts 2 to 8 follow, each with only the parameters that belong to a part. Then the matrix of each part, the EQ bands of each part, and slots 9 to 16 of each part.
+// Parts 2 to 8 follow, each with only the parameters that belong to a part. Then the matrix of each part, the EQ bands of each part, slots 9 to 16, the sequencer's, and slots 17 to 32.
 const int kNumVoices = 16;
 const int kNumParts = 8;
 const int kNumOld = VOICE_WHEEL + 1;                      // what a voice reads
 const int kNumMain = SLOT1_SRC;
-const int kNumSlots = 16, kSlotStride = SLOT2_SRC - SLOT1_SRC, kMatrixSize = VEQ_LOW_F - SLOT1_SRC;
-const int kVoiceEqSize = SLOT9_SRC - VEQ_LOW_F, kMoreSize = SEQ_BRANCH - SLOT9_SRC, kSeq2Size = NUM_PARAMS - SEQ_BRANCH;
+const int kNumSlots = 32, kSlotStride = SLOT2_SRC - SLOT1_SRC, kMatrixSize = VEQ_LOW_F - SLOT1_SRC;
+const int kVoiceEqSize = SLOT9_SRC - VEQ_LOW_F, kMoreSize = SEQ_BRANCH - SLOT9_SRC, kSeq2Size = SLOT17_SRC - SEQ_BRANCH, kLastSize = CHAIN_FOR - SLOT17_SRC, kChainSize = LFO1_RATE - CHAIN_FOR, kLfoSize = NUM_PARAMS - LFO1_RATE;
 // The three parameters of a slot: source, destination, depth.
-inline int SlotParam(int slot) { return slot < 8 ? SLOT1_SRC + slot * kSlotStride : SLOT9_SRC + (slot - 8) * kSlotStride; }
+inline int SlotParam(int slot) { return slot < 8 ? SLOT1_SRC + slot * kSlotStride : slot < 16 ? SLOT9_SRC + (slot - 8) * kSlotStride : SLOT17_SRC + (slot - 16) * kSlotStride; }
 const int kPartSize = FX_DENSITY + (kNumMain - VOICE_MODE) - (PART_LEVEL - SEQ_PLAY);
-const int kNumHost = kNumMain + (kNumParts - 1) * kPartSize + kNumParts * (kMatrixSize + kVoiceEqSize + kMoreSize + kSeq2Size);
-// A sound: what a voice reads, the matrix, and the bands of the voice EQ.
-const int kNumSound = kNumOld + SEQ_BRANCH - SLOT1_SRC;
-inline int SoundParam(int i) { return i < kNumOld ? i : SLOT1_SRC + i - kNumOld; }
+const int kNumHost = kNumMain + (kNumParts - 1) * kPartSize + kNumParts * (kMatrixSize + kVoiceEqSize + kMoreSize + kSeq2Size + kLastSize + kChainSize + kLfoSize);
+// A sound: what a voice reads, the matrix, the bands of the voice EQ, and the LFOs.
+const int kSoundEnd = kNumOld + SEQ_BRANCH - SLOT1_SRC, kNumSound = kSoundEnd + kLastSize + kLfoSize;
+inline int SoundParam(int i) { return i < kNumOld ? i : i < kSoundEnd ? SLOT1_SRC + i - kNumOld : i < kSoundEnd + kLastSize ? SLOT17_SRC + i - kSoundEnd : LFO1_RATE + i - kSoundEnd - kLastSize; }
 bool IsPartParam(int p);
 int HostIndex(int part, int p);                           // shared parameters are the same for all parts
 void FromHost(int index, int* part, int* p);
@@ -289,7 +330,8 @@ const int kNumLocks = 64, kLockStride = LOCK2_STEP - LOCK1_STEP;
 enum { L_STEP, L_TO, L_VALUE, L_RANDOM };                 // of a lock, from LOCK1_STEP
 const int kOscStride = OSC_B_TUNE - OSC_A_TUNE;
 const int kEnvStride = ENV2_TYPE - ENV1_TYPE;
-const int kModStride = MOD2_RATE - MOD1_RATE;
+const int kModStride = MOD2_RATE - MOD1_RATE;      // of the LFOs too
+const int kNumLfos = 4;
 
 // What a slot of the matrix can move: a parameter, by this much at full depth. Those of the voice move in every voice by
 // itself. The others, IsShared, exist once: they follow the voice of the part that started last.
@@ -303,6 +345,12 @@ enum Branch { B_REST, B_UP, B_DOWN, B_FIFTH, B_ROLL2, B_ROLL3, B_ACCENT, B_RANDO
 const int kNumEvery = 36;                                 // "1:2" = the first of two times round, up to 8:8
 void EveryOf(int i, int* which, int* of);
 inline bool IsStepNote(int p) { return p >= STEP1_ON && p <= STEP16_BRANCH; }     // can only be random: see Sequencer::Loosen
+// When something happens: always, by chance, in one of several rounds, or together with what CHANCE leaves out.
+enum { W_ALWAYS = 0, W_CHANCE = 1, W_ROUND = 10, W_ELSE = W_ROUND + kNumEvery - 1, W_NOT_ELSE, kNumWhens };
+// draw: 0..1. round: counted from 0. out: has CHANCE left the note out?
+bool IsTime(int when, float draw, long round, bool out);
+enum { DRUM_COIN = 3 };                                  // of SEQ_FILL_LINE: kick, snare, hat, coin toss
+enum { ARP_OFF, ARP_UP, ARP_DOWN, ARP_UP_DOWN, ARP_RANDOM, ARP_PLAYED, kNumArps };
 bool IsLockable(int p);                                   // can a step have its own value for it?
 float LockedValue(int p, float place);                    // place: 0..1 of the range that is in use
 float TopOf(int p);                                       // the highest value that means something. max can leave room for later

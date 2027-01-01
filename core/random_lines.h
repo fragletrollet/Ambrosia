@@ -17,6 +17,9 @@ class RandomLines {
   void Process(const RandomSettings& s, double position, double step, bool jump, bool* gate, float* volts);
   static float Draw(float uniform, float spread, float bias);      // 0..1, the distribution behind SPREAD and BIAS
   static float ToScale(float pitch, float root, int scale);        // the nearest important note of the scale
+  // The note nearest to pitch + offset that is not more than reach away from pitch: its own octaves, and the notes of the
+  // scale, all of them with few = 0 and only the most important ones towards 1.
+  static float Nearest(float pitch, float offset, float reach, float root, int scale, float few);
  private:
   struct Impl;
   std::unique_ptr<Impl, void (*)(Impl*)> d;

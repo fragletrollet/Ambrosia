@@ -1,16 +1,116 @@
+diff --git a/distrho/src/DistrhoPluginAU.cpp b/distrho/src/DistrhoPluginAU.cpp
+index 28a2d8d..e288f1d 100644
+--- a/distrho/src/DistrhoPluginAU.cpp
++++ b/distrho/src/DistrhoPluginAU.cpp
+@@ -2642,6 +2642,9 @@ private:
+                                                                  reinterpret_cast<const void**>(&data)),);
+         DISTRHO_SAFE_ASSERT_RETURN(CFGetTypeID(data) == CFDictionaryGetTypeID(),);
+ 
++        // The plugin hears when a song begins and ends loading, and may then change values and states by itself (old songs).
++        fPlugin.setState("loading", "1");
++
+        #if DISTRHO_PLUGIN_WANT_PROGRAMS
+         CFNumberRef programRef = nullptr;
+         if (CFDictionaryGetValueIfPresent(data, CFSTR("program"), reinterpret_cast<const void**>(&programRef))
+@@ -2782,6 +2785,27 @@ private:
+ 
+             std::free(symbol);
+         }
++
++        fPlugin.setState("loading", "0");
++        for (uint32_t j=0; j<fParameterCount; ++j)
++        {
++            if (fPlugin.isParameterOutputOrTrigger(j))
++                continue;
++            const float value = fPlugin.getParameterValue(j);
++            if (d_isEqual(fLastParameterValues[j], value))
++                continue;
++            fLastParameterValues[j] = value;
++            notifyPropertyListeners('DPFp', kAudioUnitScope_Global, j);
++        }
++        for (uint32_t j=0; j<fStateCount; ++j)
++        {
++            const String& key(fPlugin.getStateKey(j));
++            const String value(fPlugin.getStateValue(key));
++            if (fStateMap[key] == value)
++                continue;
++            fStateMap[key] = value;
++            notifyPropertyListeners('DPFs', kAudioUnitScope_Global, j);
++        }
+     }
+ 
+     // ----------------------------------------------------------------------------------------------------------------
 diff --git a/distrho/src/DistrhoPluginVST3.cpp b/distrho/src/DistrhoPluginVST3.cpp
-index 17b81b8..c27839e 100644
+index 17b81b8..b112c54 100644
 --- a/distrho/src/DistrhoPluginVST3.cpp
 +++ b/distrho/src/DistrhoPluginVST3.cpp
-@@ -950,6 +950,7 @@ public:
+@@ -942,14 +942,52 @@ public:
+      * the parameter symbol is used as the "key", so it is possible to reorder them or even remove and add safely.
+      * there are markers for begin and end of state and parameters, so they never conflict.
+      */
++    // The plugin hears when a song begins and ends loading, and may then change values and states by itself (old songs).
++    bool finishLoading(const bool connectedToUI)
++    {
++        bool changed = false;
++        fPlugin.setState("loading", "0");
++
++        for (uint32_t j=0; j < fParameterCount; ++j)
++        {
++            if (fPlugin.isParameterOutputOrTrigger(j))
++                continue;
++            const float value = fPlugin.getParameterValue(j);
++            if (d_isEqual(fCachedParameterValues[kVst3InternalParameterBaseCount + j], value))
++                continue;
++            fCachedParameterValues[kVst3InternalParameterBaseCount + j] = value;
++           #if DPF_VST3_USES_SEPARATE_CONTROLLER
++            if (fIsComponent)
++                fParameterValuesChangedDuringProcessing[kVst3InternalParameterBaseCount + j] = true;
++           #endif
++            changed = true;
++        }
++        for (StringMap::iterator it=fStateMap.begin(), ite=fStateMap.end(); it != ite; ++it)
++        {
++            const String value(fPlugin.getStateValue(it->first));
++            if (it->second == value)
++                continue;
++            it->second = value;
++           #if DISTRHO_PLUGIN_HAS_UI
++            if (connectedToUI)
++                sendStateSetToUI(it->first, value);
++           #endif
++        }
++        return changed;
++    }
++
+     v3_result setState(v3_bstream** const stream)
+     {
+        #if DISTRHO_PLUGIN_HAS_UI
+         const bool connectedToUI = fConnectionFromCtrlToView != nullptr && fConnectedToUI;
++       #else
++        const bool connectedToUI = false;
+        #endif
          bool componentValuesChanged = false;
++        fPlugin.setState("loading", "1");
          String key, value;
          bool empty = true;
 +        uint32_t nextParameter = 0;
          bool hasValue = false;
          bool fillingKey = true; // if filling key or value
          char queryingType = 'i'; // can be 'n', 's' or 'p' (none, states, parameters)
-@@ -1097,12 +1098,15 @@ public:
+@@ -966,7 +1004,11 @@ public:
+             DISTRHO_SAFE_ASSERT_INT_RETURN(read > 0, read, V3_INTERNAL_ERR);
+ 
+             if (read == 0)
+-                return empty ? V3_INVALID_ARG : V3_OK;
++            {
++                if (empty)
++                    return V3_INVALID_ARG;
++                break;
++            }
+ 
+             empty = false;
+             for (int32_t i = 0; i < read; ++i)
+@@ -1097,12 +1139,15 @@ public:
                          float fvalue;
  
                          // find parameter with this symbol, and set its value
@@ -27,6 +127,16 @@ index 17b81b8..c27839e 100644
  
                              if (fPlugin.getParameterHints(j) & kParameterIsInteger)
                              {
+@@ -1146,6 +1191,9 @@ public:
+             }
+         }
+ 
++        if (finishLoading(connectedToUI))
++            componentValuesChanged = true;
++
+         if (fComponentHandler != nullptr && componentValuesChanged)
+             v3_cpp_obj(fComponentHandler)->restart_component(fComponentHandler, V3_RESTART_PARAM_VALUES_CHANGED);
+ 
 diff --git a/distrho/src/jackbridge/RtAudioBridge.hpp b/distrho/src/jackbridge/RtAudioBridge.hpp
 index 7243443..d5aef6d 100644
 --- a/distrho/src/jackbridge/RtAudioBridge.hpp

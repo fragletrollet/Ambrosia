@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -46,21 +47,32 @@ std::string WriteSound(const float* host, int part) {
   }
   return s + "end\n";
 }
-std::string WriteSetup(const float* host) {
-  std::string s = "Ambrosia setup 1\n";
-  for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); Line(Symbol(part, p), p, host[i], &s); }
+// Where the steps were until 0.10, see core/pattern.h.
+static bool Gone(int p) { return (p >= STEP1_ON && p <= STEP16_BRANCH) || (p >= STEP1_CV1 && p < SLOT17_SRC); }
+std::string WriteSetup(const float* host, const Bank& bank) {
+  std::string s = "Ambrosia setup 2\n";
+  for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); if (!Gone(p)) Line(Symbol(part, p), p, host[i], &s); }
+  for (int i = 0; i < kNumPatterns; ++i) for (int k = 0; k < kNumParts; ++k)
+    if (bank.at[i][k] && !bank.at[i][k]->empty()) s += "#pattern " + std::to_string(i + 1) + " " + std::to_string(k + 1) + " " + WritePattern(*bank.at[i][k]) + "\n";
   return s + "end\n";
 }
 
 // Values of unknown parameters are skipped, missing ones keep what is in v.
-static bool Read(const std::string& text, const char* title, const std::vector<std::string>& symbols, const std::vector<int>& params, float* v) {
+static bool Read(const std::string& text, const char* title, const std::vector<std::string>& symbols, const std::vector<int>& params, float* v, Bank* bank = nullptr) {
   const char* s = text.data(); const char* const stop = s + text.size();
   bool titled = false; size_t at = 0;
   while (s < stop) {
     const char* end = std::find(s, stop, '\n'); const char* next = end < stop ? end + 1 : stop;
     while (end > s && (end[-1] == '\r' || end[-1] == ' ')) --end;
     const size_t length = end - s;
-    if (!length || *s == '#') {}
+    int pattern, part, skip;
+    if (bank && titled && length > 9 && !memcmp(s, "#pattern ", 9)) {
+      const std::string line(s + 9, length - 9);
+      PartPattern p;
+      if (sscanf(line.c_str(), "%d %d %n", &pattern, &part, &skip) < 2 || pattern < 1 || pattern > kNumPatterns || part < 1 || part > kNumParts || !ReadPattern(line.substr(skip), &p)) return false;
+      bank->at[pattern - 1][part - 1] = std::make_shared<PartPattern>(p);
+    }
+    else if (!length || *s == '#') {}
     else if (!titled) {        // "Ambrosia sound 1": a file of another main version is refused
       // Before 0.8 the first word was "XXL Synth".
       const size_t old = length > 9 && !memcmp(s, "XXL Synth", 9) ? 9 : 0, skip = old ? 8 : 0;
@@ -96,11 +108,17 @@ bool ReadSound(const std::string& text, int part, float* host) {
   PutSound(v, part, host);
   return true;
 }
-bool ReadSetup(const std::string& text, float* host) {
+bool ReadSetup(const std::string& text, float* host, Bank* bank) {
   std::vector<std::string> symbols; std::vector<int> params; std::vector<float> v;
   for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); params.push_back(p); symbols.push_back(Symbol(part, p)); v.push_back(DefaultOf(part, p)); }
-  if (!Read(text, "Ambrosia setup 1", symbols, params, v.data())) return false;
-  std::copy(v.begin(), v.end(), host);
+  Bank read;
+  const std::vector<float> fresh = v;
+  if (!Read(text, "Ambrosia setup 2", symbols, params, v.data(), &read)) {        // 1: until 0.10
+    v = fresh; read = Bank();
+    if (!Read(text, "Ambrosia setup 1", symbols, params, v.data())) return false;
+  }
+  if (IsOld(v.data())) Convert(v.data(), &read);
+  std::copy(v.begin(), v.end(), host); *bank = read;
   return true;
 }
 

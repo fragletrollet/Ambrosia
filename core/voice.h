@@ -80,7 +80,9 @@ struct Warp2x {
 class Voice {
  public:
   void Init(int index);
-  void NoteOn(float note, float velocity, bool legato, float glide_from, float detune);
+  // layers: what the note starts. 1 = envelope 1 and the trigger of the oscillators, 2 = envelope 2, 4 = envelope 3 and the modulators.
+  void NoteOn(float note, float velocity, bool legato, float glide_from, float detune, int layers = 7);
+  void Fire(int layers) { fire_ |= layers; gate_ = true; quiet_ = 0; }      // the same without a new note, if it still sounds
   void NoteOff() { gate_ = false; }
   void Kill() { active_ = gate_ = false; }
   void Render(const float* p, const Shared& s, ToAnalog* out);
@@ -93,7 +95,7 @@ class Voice {
   float source(int i) const { return source_[i]; }
 
  private:
-  void Envelopes(const float* p, bool rising);
+  void Envelopes(const float* p, int rising);      // one bit for each
   void Modulators(const float* p, const Shared& s, bool rising);
   void Matrix(const MatrixPlan& m);
   void Oscillator(int o, const float* p, const Shared& s, float* x);
@@ -101,7 +103,8 @@ class Voice {
   void Equalize(const float* gain, const float* bands, float* x);
 
   int index_;
-  bool active_, gate_, trigger_, retrigger_;
+  bool active_, gate_, trigger_;
+  int fire_;                 // the layers that start in the next block
   float note_, target_, velocity_, detune_, random_, level_;
   int quiet_;
   float drift_[2], drift_target_[2];

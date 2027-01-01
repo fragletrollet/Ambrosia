@@ -4,37 +4,47 @@
 
 ![Ambrosia seen from the front, at an angle (render)](docs/images/ambrosia-front.jpg)
 
-*The pictures of the case are computer renders. No hardware has been built yet.*
+*A computer render, with the panel as it was in version 0.9. The new one is shown below. No hardware has been built yet.*
 
-## Download version 0.10
+## Download version 0.12
 
 | | |
 |---|---|
-| **Windows**, 64 bit: VST3 and standalone | [Ambrosia-0.10.1-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-windows.zip) |
-| **Mac installer**, macOS 11 or newer, Intel and Apple silicon: VST3, AU and standalone | [Ambrosia-0.10.1-mac-installer.pkg](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-mac-installer.pkg) |
-| **Mac zip**, the same files to copy by hand | [Ambrosia-0.10.1-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-mac.zip) |
+| **Windows**, 64 bit: VST3 and standalone | [Ambrosia-0.12.0-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.12.0-windows.zip) |
+| **Mac installer**, macOS 11 or newer, Intel and Apple silicon: VST3, AU and standalone | [Ambrosia-0.12.0-mac-installer.pkg](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.12.0-mac-installer.pkg) |
+| **Mac zip**, the same files to copy by hand | [Ambrosia-0.12.0-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.12.0-mac.zip) |
 | **Manual** | [Ambrosia-manual.pdf](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-manual.pdf) |
 
 The files are not signed, so Windows and macOS will warn you. Here is how to install on [Windows](GUIDE.md#install-on-windows-64-bit) and on a [Mac](GUIDE.md#install-on-a-mac-macos-11-or-newer-intel-and-apple-silicon).
 
 This is an early version. It passes automatic plugin tests on both systems, but has had very little testing in real DAWs, so please don't put it in an important project yet.
 
-## New in 0.10
+## New in 0.12
 
-- **Parameter locks:** each sequencer step can have its own knob values, its own randomness, and changes that only come now and then. Load the setup "Parameter locks" to hear them.
-- **Modulation by touch:** choose + NEW MODULATION, touch the knob to move, then touch what moves it.
-- **SOURCE in EFFECTS and EQ,** and the sequencer as a source and a destination in the matrix.
-- **Fixed:** the right mouse button did nothing in 0.9.1. In rare cases, a very early note silenced the plugin until it was loaded again.
+![The panel with a pattern playing](docs/images/ambrosia-panel.png)
 
-![The plugin with step 7 held: TIMBRE gets its own randomness on that step](docs/images/ambrosia-parameter-lock.png)
+- **One pattern instead of three sequencers.** STEPS, RANDOM and DRUMS are no longer modes. Every part has a pattern of up to 64 steps, and knobs that each do one thing: FILL adds drum map hits, CHANCE leaves notes out, RANDOM and TIMING move them, and DEJA VU repeats what just happened.
+- **They work on the notes you play too.** SEQ / MIDI chooses steps, played notes or both.
+- **TRIG SELECT:** a step can trigger the whole voice, or only the amp, the filter or the modulators.
+- **16 patterns,** chords on a step, an arpeggiator, MUTE, COPY, PASTE, CLEAR and UNDO.
+- **More modulation:** three slots for each depth knob, four LFOs for each part, and 32 free slots in the matrix.
+- **More room for parameter locks:** up to 256 for each part and pattern. Hold a step with the right mouse button and turn a knob.
+- The window opens as large as the screen allows.
 
-*Step 7 is held, and turning TIMBRE gives that step its own randomness.*
+### Songs and presets from 0.9 and 0.10
 
-**Fixed in 0.10.1:** in 0.10.0, a lock on the frequency or Q of the voice EQ showed on the display, but did nothing. If you have 0.10.0, install the new version over it. To see which version you have, press MIDI or click the name AMBROSIA on the panel. If no number appears, it is older than 0.10.1.
+They open in 0.12 and are converted once. 0.12 installs over 0.10, under the same name.
 
-Songs and presets from 0.9.1 open as before, with one exception. If a song automates the source or destination of a matrix slot, or the "Branch to" of a step, that automation lands on other values and must be recorded again.
+- **Without the sequencer** they sound the same.
+- **STEPS** becomes a pattern with the same notes, parameter locks and branches.
+- **RANDOM and DRUMS** become FILL, RANDOM and DEJA VU. The result is related, but not the same notes, and the level can differ. If you need the old patterns, stay with 0.10.1 for now, or keep a copy of it.
+- **Automation** of knobs that still exist keeps working. Automation of single steps, and of knobs that only RANDOM and DRUMS had, does nothing any more.
+- **No way back:** what you save with 0.12 does not open properly in 0.10. Save under a new name if you want both.
 
-Version 0.9.1 is still here: [Windows](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-windows.zip), [Mac installer](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-mac-installer.pkg), [Mac zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-mac.zip), [manual](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-manual.pdf), [source](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-source.zip).
+### Older versions
+
+- 0.10.1: [Windows](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-windows.zip), [Mac installer](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-mac-installer.pkg), [Mac zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-mac.zip), [manual](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-manual.pdf), [source](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-source.zip)
+- 0.9.1: [Windows](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-windows.zip), [Mac installer](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-mac-installer.pkg), [Mac zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-mac.zip), [manual](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-manual.pdf), [source](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-source.zip)
 
 ## What it is
 
@@ -42,13 +52,9 @@ Ambrosia is a bigger relative of the Ambika. Every knob on the panel works in th
 
 - **16 voices**, in one patch or split over up to 8 parts
 - **Per voice:** two Plaits-type oscillators, a Blinds-style mixer with ring modulation between them, a Blades-type analog filter, a VCA with the Streams modes, and stereo pan
-- **Modulation:** three envelopes per voice (ADSR, Stages type or Tides type), two Tides-type modulators, and a matrix with 16 free slots per part. Press SOURCE in a section, and its knobs choose what moves them
-- **Sequencer in every part:** 16 steps with a Branches-type coin toss on each, Marbles-type random, or the Grids drum map. Each step can have its own value for almost any knob (parameter locks)
+- **Modulation:** three envelopes per voice (ADSR, Stages type or Tides type), two Tides-type modulators, four LFOs for each part, and a matrix with 32 free slots per part. Press SOURCE in a section, and its depth knobs choose what moves them
+- **Sequencer in every part:** up to 64 steps, the Grids drum map, Marbles-type random and an arpeggiator, all at once. Each step can have its own value for almost any knob (parameter locks)
 - **Effects:** Beads-type granular effects, and a 4-band EQ for the voices and for the final mix
-
-![The front panel, drawn straight on](docs/images/ambrosia-panel.png)
-
-*The panel as of version 0.10. The renders of the case show the one before, without SOURCE in EFFECTS and EQ.*
 
 The hardware is designed for a 19" 4U case. On the rear are 16 assignable CV inputs, all read at 48 kHz, so they can do FM and AM at audio rate. It is also designed to be upgradeable to 32 voices with a second unit. That part is a plan for now.
 
@@ -73,7 +79,7 @@ The front panel can still change. What did you reach for that wasn't there? Wher
 
 This repository holds the source code of the plugin. [GUIDE.md](GUIDE.md) has the details: how to use the panel, [how to build it](GUIDE.md#building), and what is original and what is modelled.
 
-[Ambrosia-0.10.1-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-source.zip) also contains the exact versions of the other open-source code it is built on.
+[Ambrosia-0.12.0-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.12.0-source.zip) also contains the exact versions of the other open-source code it is built on.
 
 ## Licence and credits
 

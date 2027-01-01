@@ -7,6 +7,8 @@ add_executable(render ${ROOT}/test/render.cc)
 target_link_libraries(render xxl_dsp)
 add_executable(seq seq.cc)
 target_link_libraries(seq xxl_dsp)
+add_executable(chain chain.cc)
+target_link_libraries(chain xxl_dsp)
 add_executable(matrix matrix.cc)
 target_link_libraries(matrix xxl_dsp)
 add_executable(fuzz fuzz.cc)       # fuzz SEED ROUNDS, best built with -fsanitize=address

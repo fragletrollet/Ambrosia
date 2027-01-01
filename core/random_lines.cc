@@ -85,6 +85,16 @@ float RandomLines::ToScale(float pitch, float root, int s) {
   return from + best;
 }
 
+float RandomLines::Nearest(float pitch, float offset, float reach, float root, int s, float few) {
+  const float want = pitch + offset, floor_ = 60 + 196 * few, lowest = root + 12 * floorf((pitch - reach - root) / 12);
+  float best = pitch, gap = fabsf(offset);
+  auto Try = [&](float at) { if (fabsf(at - pitch) <= reach + 1e-3f && fabsf(at - want) < gap - 1e-4f) { gap = fabsf(at - want); best = at; } };
+  for (float o = 12; o <= reach; o += 12) { Try(pitch + o); Try(pitch - o); }
+  for (float from = lowest; from <= pitch + reach; from += 12)
+    for (int i = 0; i < 12; ++i) if (kWeights[s][i] >= floor_) Try(from + 12 * kVolts[kTable[s]][i]);
+  return best;
+}
+
 void RandomLines::Process(const RandomSettings& s, double position, double step, bool jump, bool* gate, float* volts) {
   TGenerator& t = d->t;
   bool reset = jump;

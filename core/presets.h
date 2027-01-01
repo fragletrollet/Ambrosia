@@ -1,6 +1,7 @@
 // Factory sounds: each lists only what differs from the default sound.
 #pragma once
 #include "core/params.h"
+#include "core/pattern.h"
 namespace xxl {
 struct Setting { short param; float value; };
 struct Preset { const char* name; Setting set[36]; };   // ends at param < 0
@@ -12,5 +13,5 @@ void LoadSound(int index, int part, float* host);          // effects only chang
 void PutSound(const float* sound, int part, float* host);  // the same from kNumSound values, see SoundParam
 extern const int kNumSetups;                               // sounds and patterns for several parts, 0 = nothing
 const char* SetupName(int index);
-void LoadSetup(int index, float* host);
+void LoadSetup(int index, float* host, Bank* bank);
 }

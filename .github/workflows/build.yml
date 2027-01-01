@@ -21,7 +21,7 @@ jobs:
         run: |
           cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release -DEURORACK="$PWD/deps/eurorack"
           cmake --build build/test -j 4
-          XXL_PRESETS="$RUNNER_TEMP/presets" build/test/presets; build/test/seq; build/test/render | tail -5; build/test/fuzz 1 1500; build/test/fuzz 2 1500
+          XXL_PRESETS="$RUNNER_TEMP/presets" build/test/presets; build/test/seq; build/test/matrix; build/test/chain; build/test/render | tail -5; build/test/fuzz 1 1500; build/test/fuzz 2 1500
       - name: Pack
         run: |
           mkdir pack; cp -R build/mac/bin/* pack/; cp -R LICENSE LOGO.md licenses pack/; cp GUIDE.md pack/README.md

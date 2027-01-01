@@ -58,7 +58,7 @@ int main(int c, char** v) {
     printf("preset %-16s peak %.3f rms %.4f tail %.5f load %.1f%% %s\n", kPresets[i].name, r.peak, r.rms, r.tail, r.load * 100, ok ? "" : "FAIL");
   }
   for (int i = 1; i < kNumSetups; ++i) {      // factory setups, played by their own sequencers
-    Engine e; std::vector<float> h(kNumHost); LoadSetup(i, h.data()); int used = 0;
+    Engine e; std::vector<float> h(kNumHost); Bank b; LoadSetup(i, h.data(), &b); for (int k = 0; k < kNumParts; ++k) e.pattern(0, k) = b.Get(0, k); int used = 0;
     for (int k = 0; k < kNumHost; ++k) e.Set(k, h[k]);
     for (int k = 0; k < kNumParts; ++k) used += int(h[HostIndex(k, VOICE_COUNT)]);
     char f[32]; snprintf(f, 32, "setup%d.raw", i);

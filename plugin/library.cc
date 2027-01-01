@@ -39,6 +39,35 @@ std::string Adopt(const std::string& from, const std::string& to) {
   return fs::exists(now, x) ? to : from;         // not copied: go on in the old folder, and try again next time
 }
 
+// Presets made in the test version, which had a folder of its own, come along once. What has the same name but is not the
+// same gets another name, and nothing is replaced.
+void Bring(const std::string& from, const std::string& to) {
+  const fs::path test = fs::u8path(from), now = fs::u8path(to);
+  std::error_code e;
+  if (to.empty() || !fs::is_directory(test, e) || fs::exists(now / "From the test version.txt", e)) return;
+  auto Text = [](const fs::path& p) { std::ifstream f(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()); };
+  bool all = true;
+  auto Copy = [&](const fs::path& file, const fs::path& folder, const std::string& name) {
+    std::error_code x;
+    fs::create_directories(folder, x);
+    for (const char* more : { "", " (test)", " (test 2)" }) {
+      const fs::path put = folder / fs::u8path(name + more + file.extension().u8string());
+      if (fs::exists(put, x)) { if (Text(put) == Text(file)) return; continue; }
+      fs::copy_file(file, put, x);
+      if (x) all = false;
+      return;
+    }
+  };
+  for (const char* kind : { "Sounds", "Setups" })
+    for (fs::directory_iterator i(test / kind, e), end; !e && i != end; i.increment(e)) {
+      const std::string ending = i->path().extension().u8string();
+      if (ending == ".ambsound" || ending == ".ambsetup" || ending == ".xxlsound" || ending == ".xxlsetup") Copy(i->path(), now / kind, i->path().stem().u8string());
+    }
+  e.clear();
+  if (fs::exists(test / "Last session.ambsetup", e)) Copy(test / "Last session.ambsetup", now / "Setups", "Ambrosia Test session");
+  if (all) { std::ofstream f(now / "From the test version.txt"); f << "The presets of Ambrosia Test have been copied here.\n"; }
+}
+
 static fs::path Find() {
 #if defined(_WIN32)
   if (const wchar_t* test = _wgetenv(L"XXL_PRESETS")) return test;
@@ -61,7 +90,12 @@ static fs::path Find() {
 #endif
   return fs::u8path(Adopt((before / "XXL Synth").u8string(), (folder / "Ambrosia").u8string()));
 }
-static const fs::path& Root() { static const fs::path root = Find(); return root; }
+static fs::path FindAll() {
+  const fs::path root = Find();
+  if (root.filename() == "Ambrosia") Bring((root.parent_path() / "Ambrosia Test").u8string(), root.u8string());
+  return root;
+}
+static const fs::path& Root() { static const fs::path root = FindAll(); return root; }
 static fs::path FolderOf(Kind k) { return Root() / (k == SOUND ? "Sounds" : "Setups"); }
 static const char* Ending(Kind k) { return k == SOUND ? ".ambsound" : ".ambsetup"; }
 static const char* OldEnding(Kind k) { return k == SOUND ? ".xxlsound" : ".xxlsetup"; }      // until 0.9, still read
@@ -123,5 +157,7 @@ bool Read(Kind k, const std::string& name, std::string* text) { return Get(File(
 bool Write(Kind k, const std::string& name, const std::string& text) { return Put(File(k, name), text, true); }
 bool ReadSession(std::string* text) { return !Root().empty() && (Get(Root() / "Last session.ambsetup", text) || Get(Root() / "Last session.xxlsetup", text)); }
 bool WriteSession(const std::string& text) { return Put(Root() / "Last session.ambsetup", text, false); }
+double WindowSize() { std::string t; return !Root().empty() && Get(Root() / "Window.txt", &t) ? std::min(1.0, std::max(0.0, atof(t.c_str()))) : 0; }
+void KeepWindowSize(double size) { Put(Root() / "Window.txt", std::to_string(size), false); }
 
 }  // namespace library

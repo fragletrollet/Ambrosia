@@ -47,7 +47,8 @@ void LoadPreset(int index, float* params) {
 }
 
 void LoadSound(int index, int part, float* host) {
-  float p[kNumSound] = { 0 };          // with an empty matrix
+  float p[kNumSound];
+  for (int i = 0; i < kNumSound; ++i) p[i] = kParams[SoundParam(i)].def;      // with an empty matrix
   LoadPreset(index, p);
   PutSound(p, part, host);
 }
@@ -94,7 +95,7 @@ static const struct { const char* name; const PartSetting* set; } kSetups[] = { 
 const int kNumSetups = sizeof(kSetups) / sizeof(kSetups[0]);
 const char* SetupName(int i) { return kSetups[i].name; }
 
-void LoadSetup(int index, float* host) {
+void LoadSetup(int index, float* host, Bank* bank) {
   if (index <= 0 || index >= kNumSetups) return;
   for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); host[i] = DefaultOf(part, p); }
   for (int sounds = 1; sounds >= 0; --sounds)
@@ -102,5 +103,7 @@ void LoadSetup(int index, float* host) {
       if (s->param == SOUND_OF_PART) { if (sounds) LoadSound(int(s->value), s->part, host); }
       else if (!sounds) host[HostIndex(s->part, s->param)] = s->value;
     }
+  *bank = Bank();
+  Convert(host, bank);              // they are written down in the old way
 }
 }  // namespace xxl

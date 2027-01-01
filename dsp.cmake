@@ -13,7 +13,7 @@ endforeach()
 foreach(f processor envelope vactrol follower compressor lorenz_generator svf resources)
   list(APPEND MI ${EURORACK}/streams/${f}.cc)
 endforeach()
-add_library(xxl_dsp STATIC ${ROOT}/core/params.cc ${ROOT}/core/presets.cc ${ROOT}/core/preset_file.cc ${ROOT}/core/voice.cc ${ROOT}/core/modulation.cc ${ROOT}/core/curves.cc ${ROOT}/core/engine.cc ${ROOT}/core/sequencer.cc ${ROOT}/core/random_lines.cc ${ROOT}/core/gpl/drum_map.cc ${ROOT}/core/effects.cc
+add_library(xxl_dsp STATIC ${ROOT}/core/params.cc ${ROOT}/core/presets.cc ${ROOT}/core/preset_file.cc ${ROOT}/core/voice.cc ${ROOT}/core/modulation.cc ${ROOT}/core/curves.cc ${ROOT}/core/engine.cc ${ROOT}/core/sequencer.cc ${ROOT}/core/pattern.cc ${ROOT}/core/chain.cc ${ROOT}/core/random_lines.cc ${ROOT}/core/gpl/drum_map.cc ${ROOT}/core/effects.cc
   ${ROOT}/core/resampler.cc ${ROOT}/model/analog.cc ${MI})
 target_include_directories(xxl_dsp PUBLIC ${ROOT}/overlay ${ROOT} ${EURORACK})
 target_compile_definitions(xxl_dsp PUBLIC TEST _USE_MATH_DEFINES)

@@ -45,7 +45,7 @@ void Downsampler::Process(float* out) {
 
 // ---- audio-rate FM ---------------------------------------------------------
 
-static inline bool IsAudio(int source) { return source >= SRC_OSC_A; }      // of the inputs on the panel, which cannot have the sequencer's sources
+static inline bool IsAudio(int source) { return source == SRC_OSC_A || source == SRC_OSC_B || source == SRC_AUDIO_IN; }
 static inline int FastLine(int source) { return source == SRC_AUDIO_IN ? 2 : source - SRC_OSC_A; }
 
 // Knob to delay change in samples. At full depth a sine of full level moves the phase by two whole turns
@@ -102,9 +102,9 @@ void Warp2x::Render(const float* modulator, float* out) {
 
 // ---- envelopes and modulators: core/modulation.cc ---
 
-void Voice::Envelopes(const float* p, bool rising) {
+void Voice::Envelopes(const float* p, int rising) {
   for (int e = 0; e < 3; ++e)
-    source_[SRC_ENV1 + e] = envelope_[e].Process(p + ENV1_TYPE + e * kEnvStride, rising, gate_, !gate_ && trigger_, int(slow_), 1.0f);
+    source_[SRC_ENV1 + e] = envelope_[e].Process(p + ENV1_TYPE + e * kEnvStride, rising >> e & 1, gate_, !gate_ && trigger_, int(slow_), 1.0f);
 }
 
 void Voice::Modulators(const float* all, const Shared& s, bool rising) {
@@ -123,7 +123,7 @@ void Voice::IdleModulators(const float* p, const Shared& s) { Modulators(p, s, f
 
 void Voice::Init(int index) {
   index_ = index;
-  active_ = gate_ = trigger_ = retrigger_ = false;
+  active_ = gate_ = trigger_ = false; fire_ = 0;
   note_ = target_ = 60; velocity_ = detune_ = random_ = level_ = 0;
   quiet_ = 0;
   first_ = true;
@@ -158,7 +158,7 @@ void Voice::Init(int index) {
   slow_ = 0; gain_ = 0; brightness_ = 1;
 }
 
-void Voice::NoteOn(float note, float velocity, bool legato, float glide_from, float detune) {
+void Voice::NoteOn(float note, float velocity, bool legato, float glide_from, float detune, int layers) {
   target_ = note;
   detune_ = detune;
   velocity_ = velocity;
@@ -170,7 +170,7 @@ void Voice::NoteOn(float note, float velocity, bool legato, float glide_from, fl
     gain_ = 0;
   }
   note_ = glide_from >= 0 ? glide_from : note;
-  if (!legato || !gate_) { retrigger_ = true; random_ = Random::GetFloat() * 2 - 1; }
+  if (!legato || !gate_) { fire_ |= layers; random_ = Random::GetFloat() * 2 - 1; }
   gate_ = active_ = true;
   quiet_ = 0;
 }
@@ -206,7 +206,7 @@ void Voice::Oscillator(int o, const float* all, const Shared& s, float* x) {
   memset(&m, 0, sizeof(m));
   const int trig = int(P(TRIG));
   m.trigger_patched = trig == 1 || (trig == 0 && NeedsTrigger(patch.engine));
-  m.trigger = gate_ && !retrigger_ ? 1.0f : 0.0f;
+  m.trigger = gate_ && !(fire_ & 1) ? 1.0f : 0.0f;
   if (patch.engine != engine_[o]) {
     // All models share this memory. Six-operator FM adds up whatever the last model left in it.
     // On the Pico 2 this has to be spread over several blocks.
@@ -386,7 +386,7 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   const float* p = smooth_;
   if (first_) for (int i = SRC_ENV1; i <= SRC_ENV3; ++i) source_[i] = 0;
 
-  const bool rising = retrigger_ && gate_;
+  const int rising = gate_ ? fire_ : 0;
   slow_ += 31250.0f / kControlRate;           // 7 or 8 samples of 31.25 kHz per block
   // The moved knobs go back at the end, so that smoothing starts from the real ones.
   const MatrixPlan& m = s.matrix;
@@ -404,14 +404,14 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   source_[SRC_KEY] = (note_ - 60.0f) / 60.0f;
 
   Envelopes(p, rising);
-  Modulators(p, s, rising);
+  Modulators(p, s, rising & 4);
 
   // Two oscillators, then A, B and A x B at double rate.
   float x[2][kBlock], mix[kBlock];
   // One block with the trigger low makes a repeated note a new trigger for Plaits.
   Oscillator(0, p, s, x[0]);
   Oscillator(1, p, s, x[1]);
-  retrigger_ = false;
+  fire_ = 0;
   Modulate(p, s, x);
   // An oscillator as CV is amplitude modulation, and is followed sample by sample.
   static const float silence[2 * kBlock] = { 0 };
