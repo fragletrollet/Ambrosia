@@ -24,7 +24,7 @@ jobs:
           XXL_PRESETS="$RUNNER_TEMP/presets" build/test/presets; build/test/seq; build/test/render | tail -5; build/test/fuzz 1 1500; build/test/fuzz 2 1500
       - name: Pack
         run: |
-          mkdir pack; cp -R build/mac/bin/* pack/; cp -R README.md LICENSE LOGO.md licenses pack/
+          mkdir pack; cp -R build/mac/bin/* pack/; cp -R LICENSE LOGO.md licenses pack/; cp GUIDE.md pack/README.md
           ditto -c -k pack Ambrosia-mac.zip
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: Ambrosia-mac.zip }
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq cmake ninja-build g++-mingw-w64-x86-64-posix
       - run: ./build-windows.sh
-      - run: mkdir pack && cp -R build/win/bin/* README.md LICENSE LOGO.md licenses pack/
+      - run: mkdir pack && cp -R build/win/bin/* LICENSE LOGO.md licenses pack/ && cp GUIDE.md pack/README.md
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: pack }
   windows-test:
