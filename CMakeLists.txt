@@ -4,7 +4,7 @@ if(APPLE)      # one file for Intel and Apple silicon
   set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
   set(AU au)
 endif()
-project(Ambrosia VERSION 0.9.0 LANGUAGES C CXX)
+project(Ambrosia VERSION 0.9.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(DPF_PATH "" CACHE PATH "Checkout of github.com/DISTRHO/DPF with submodules")

@@ -1,5 +1,5 @@
 #pragma once
-#define DISTRHO_PLUGIN_BRAND   "XXL DIY"
+#define DISTRHO_PLUGIN_BRAND   "Unknown Cause"
 #define DISTRHO_PLUGIN_NAME    "Ambrosia"
 // The identity stays from the time it was called XXL Synth. Songs would lose the plugin without it.
 #define DISTRHO_PLUGIN_URI     "urn:xxl-diy:xxl-synth"

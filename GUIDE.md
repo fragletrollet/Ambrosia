@@ -5,14 +5,14 @@ It is built on open-source code by Emilie Gillet. It is not a Mutable Instrument
 Source code: https://github.com/fragletrollet/Ambrosia
 
 ## Install on Windows (64 bit)
-1. Unzip `Ambrosia-0.9.0-windows.zip`.
+1. Unzip `Ambrosia-0.9.1-windows.zip`.
 2. Copy the whole folder `Ambrosia.vst3` to `C:\Program Files\Common Files\VST3`.
-3. Rescan plugins in your music program. It is listed as **Ambrosia**, maker XXL DIY.
+3. Rescan plugins in your music program. It is listed as **Ambrosia**, maker Unknown Cause.
 
 `Ambrosia.exe` is the same instrument without a music program. The file is not signed, so Windows may warn about it.
 
 ## Install on a Mac (macOS 11 or newer, Intel and Apple silicon)
-1. Unzip `Ambrosia-0.9.0-mac.zip`.
+1. Unzip `Ambrosia-0.9.1-mac.zip`.
 2. In Finder choose Go > Go to Folder and type `~/Library/Audio/Plug-Ins`.
 3. Copy `Ambrosia.vst3` to the folder `VST3`, and `Ambrosia.component` to `Components` (Logic and GarageBand use that one).
 4. The files are not signed by Apple, so macOS blocks them. Open Terminal and paste this line:
@@ -81,9 +81,9 @@ The last five factory sounds show this.
 - **Undo**: browsing never loses what you changed by hand. Press display knob 4 to get it back, or turn it through the last 30.
   The list is forgotten when the window closes.
 - **Files**: press PAGE once more, then display knob 1, to open the folder. Windows: `Documents\Ambrosia`.
-  Mac: `~/Library/Audio/Presets/XXL DIY/Ambrosia`. The program and the plugin share it. To back up presets, or to move them between
+  Mac: `~/Library/Audio/Presets/Unknown Cause/Ambrosia`. The program and the plugin share it. To back up presets, or to move them between
   Windows and Mac, copy the files in `Sounds` and `Setups`. They are plain text, and the name of the file is the name of the preset.
-- The program without a host opens as you left it, with the sequencer stopped. Delete `Last session.xxlsetup` to start afresh.
+- The program without a host opens as you left it, with the sequencer stopped. Delete `Last session.ambsetup` to start afresh.
   In a music program, your song stores everything as before.
 
 ### SEED in the effects

@@ -38,9 +38,9 @@ class XxlPlugin : public Plugin {
  protected:
   const char* getLabel() const override { return "Ambrosia"; }
   const char* getDescription() const override { return "Sixteen-voice synthesizer, the software version of a DIY hardware design"; }
-  const char* getMaker() const override { return "XXL DIY"; }
+  const char* getMaker() const override { return "Unknown Cause"; }
   const char* getLicense() const override { return "GPL-3.0-or-later"; }
-  uint32_t getVersion() const override { return d_version(0, 9, 0); }
+  uint32_t getVersion() const override { return d_version(0, 9, 1); }
 
   void initParameter(uint32_t i, Parameter& q) override {
     if (i >= uint32_t(kNumHost)) {

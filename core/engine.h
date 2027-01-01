@@ -17,7 +17,7 @@ class Engine : private NoteSink {
   void Init();
   void Set(int host_index, float value);           // any parameter of any part
   float Get(int host_index) const;
-  float* params(int part) { return part_[part].params; }
+  float* params(int part) { part_[part].planned = false; return part_[part].params; }      // ask again for every change
   void Midi(const uint8_t* data, int size);
   // The song position of the music program. valid = false: there is none, the sequencer uses its own clock.
   void SetHost(bool valid, float bpm, double beats, bool playing);
@@ -32,7 +32,7 @@ class Engine : private NoteSink {
   struct Key { int id; float pitch; };
   struct Part {
     float params[NUM_PARAMS];                      // shared parameters are used from part 1 only
-    Shared shared;
+    Shared shared; bool planned;                   // false: shared.matrix is out of date
     Key stack[64]; int stack_size;                 // held keys, for mono and unison
     int keys[64]; int num_keys; float newest;      // keys down on the keyboard, for the sequencer
     float last_note; bool pedal;

@@ -145,6 +145,8 @@ void Voice::Init(int index) {
   memset(source_, 0, sizeof(source_));
   memset(eq_state_, 0, sizeof(eq_state_));
   memset(eq_, 0, sizeof(eq_));
+  memset(depth_, 0, sizeof(depth_));
+  slots_ = 0;
   memset(mul_, 0, sizeof(mul_));
   post_ = 1;
   for (int i = 0; i < 3; ++i) {
@@ -329,21 +331,34 @@ void Voice::Equalize(const float* gain, const float* bands, float* x) {
 
 // The matrix moves the knobs of this voice: several slots may move the same one, and it stops at the end of its range.
 // The envelopes and oscillators are those of the block before, a quarter of a millisecond old.
-void Voice::Matrix(const float* target) {
-  for (int i = 0; i < kNumSlots; ++i) {
-    const float* s = target + SlotParam(i);
-    const int from = int(s[0]), to = int(s[1]);
-    if (from <= SRC_OFF || from >= NUM_SOURCES || to <= 0 || to >= kNumDestinations) { depth_[i] = 0; continue; }
-    depth_[i] += (first_ ? 1.0f : .02f) * (s[2] - depth_[i]);
-    const Destination& d = kDestinations[to];
+void Voice::Matrix(const MatrixPlan& m) {
+  // A slot that is emptied stops at once, and starts from nothing when it is used again.
+  if (const uint32_t gone = slots_ & ~m.used) for (int i = 0; i < kNumSlots; ++i) if (gone >> i & 1) depth_[i] = 0;
+  slots_ = m.used;
+  for (int i = 0; i < m.rows; ++i) {
+    const MatrixPlan::Row& r = m.row[i];
+    const float d = depth_[r.slot] += (first_ ? 1.0f : .02f) * (r.depth - depth_[r.slot]);
     // Pitch: finer near the middle, as with the FM knob.
-    smooth_[d.param] += d.amount * (d.amount > 1 ? fabsf(depth_[i]) : 1.0f) * depth_[i] * source_[from];
+    smooth_[r.param] += r.amount * (r.curved ? fabsf(d) : 1.0f) * d * source_[r.source];
   }
+  for (int i = 0; i < m.knobs; ++i) {
+    const MatrixPlan::Knob& k = m.knob[i];
+    if (k.limit) smooth_[k.param] = __builtin_fminf(__builtin_fmaxf(smooth_[k.param], k.min), k.max);
+  }
+}
+
+void MatrixPlan::Make(const float* params) {
+  rows = knobs = 0; used = 0;
   for (int i = 0; i < kNumSlots; ++i) {
-    const int to = int(target[SlotParam(i) + 1]);
-    if (to <= 0 || to >= kNumDestinations || kDestinations[to].amount > 1) continue;
-    const int p = kDestinations[to].param;
-    smooth_[p] = Clamp(smooth_[p], kParams[p].min, kParams[p].max);
+    const float* s = params + SlotParam(i);
+    const int from = int(s[0]), to = int(s[1]);
+    if (from <= SRC_OFF || from >= NUM_SOURCES || to <= 0 || to >= kNumDestinations) continue;
+    const Destination& d = kDestinations[to];
+    used |= 1u << i;
+    row[rows++] = { short(i), short(from), d.param, d.amount > 1, d.amount, s[2] };
+    int k = 0;
+    while (k < knobs && knob[k].param != d.param) ++k;
+    if (k == knobs) knob[knobs++] = { d.param, d.amount <= 1, kParams[d.param].min, kParams[d.param].max };
   }
 }
 
@@ -361,17 +376,15 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   const bool rising = retrigger_ && gate_;
   slow_ += 31250.0f / kControlRate;           // 7 or 8 samples of 31.25 kHz per block
   // The moved knobs go back at the end, so that smoothing starts from the real ones.
-  float knob[kNumSlots]; int moved[kNumSlots], num_moved = 0;
-  for (int i = 0; i < kNumSlots; ++i) {
-    const int to = int(target[SlotParam(i) + 1]);
-    if (to > 0 && to < kNumDestinations) { moved[num_moved] = kDestinations[to].param; knob[num_moved] = smooth_[moved[num_moved]]; ++num_moved; }
-  }
+  const MatrixPlan& m = s.matrix;
+  float knob[kNumSlots];
+  for (int i = 0; i < m.knobs; ++i) knob[i] = smooth_[m.knob[i].param];
   source_[SRC_VELOCITY] = velocity_;
   source_[SRC_WHEEL] = s.wheel;
   source_[SRC_PRESSURE] = s.pressure;
   source_[SRC_RANDOM] = random_;
   if (first_) source_[SRC_KEY] = (note_ - 60.0f) / 60.0f;
-  Matrix(target);
+  Matrix(m);
   const float glide = p[VOICE_GLIDE];
   note_ += (glide < .005f ? 1.0f : 1.0f - expf(-3.0f / (2.0f * glide * glide * kControlRate))) * (target_ - note_);
   source_[SRC_KEY] = (note_ - 60.0f) / 60.0f;
@@ -490,7 +503,7 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   out->fold = p[FILTER_FOLD];
   out->mode = p[FILTER_MODE];
 
-  for (int i = num_moved; i--;) smooth_[moved[i]] = knob[i];
+  for (int i = 0; i < m.knobs; ++i) smooth_[m.knob[i].param] = knob[i];
   trigger_ = gate_;
   first_ = false;
   // A released voice that has been silent for 50 ms is free again.

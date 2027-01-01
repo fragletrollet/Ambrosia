@@ -18,7 +18,7 @@ void Engine::Init() {
   }
   for (int k = 0; k < kNumParts; ++k) {
     Part& p = part_[k];
-    memset(&p.shared, 0, sizeof(p.shared));
+    memset(&p.shared, 0, sizeof(p.shared)); p.planned = false;
     p.shared.tempo = 120;
     p.stack_size = p.num_keys = 0; p.newest = p.last_note = -1; p.pedal = false; p.mode = -1; p.last = -1;
     p.sequencer.Init(k);
@@ -35,6 +35,7 @@ void Engine::Set(int i, float v) {
   if (i < 0 || i >= kNumHost) return;
   FromHost(i, &part, &p);
   part_[part].params[p] = v;
+  if (p >= SLOT1_SRC) part_[part].planned = false;
 }
 float Engine::Get(int i) const {
   int part, p;
@@ -211,6 +212,7 @@ void Engine::Render(float* left, float* right) {
   for (int k = 0; k < kNumParts; ++k) {
     Part& p = part_[k];
     if (int(p.params[VOICE_MODE]) != p.mode) { if (p.mode >= 0) PartOff(k); p.mode = int(p.params[VOICE_MODE]); }
+    if (!p.planned) { p.shared.matrix.Make(p.params); p.planned = true; }
     p.shared.tempo = float(tempo);
     p.shared.playing = run || (!Own() && host_playing_);
     if (p.shared.playing) p.shared.beats = beats;

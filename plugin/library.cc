@@ -44,23 +44,27 @@ static fs::path Find() {
   if (const wchar_t* test = _wgetenv(L"XXL_PRESETS")) return test;
   wchar_t documents[MAX_PATH];
   if (SHGetFolderPathW(NULL, CSIDL_PERSONAL, NULL, 0, documents) != S_OK) return fs::path();
-  const fs::path folder = documents;
+  const fs::path folder = documents, before = folder;
 #else
   if (const char* test = getenv("XXL_PRESETS")) return test;
   const passwd* user = getpwuid(getuid());       // not HOME: inside some music programs that is another folder
   const char* home = user && user->pw_dir ? user->pw_dir : getenv("HOME");
   if (!home) return fs::path();
 #if defined(__APPLE__)
-  const fs::path folder = fs::path(home) / "Library/Audio/Presets/XXL DIY";
+  const fs::path presets = fs::path(home) / "Library/Audio/Presets", folder = presets / "Unknown Cause", before = presets / "XXL DIY";
+  // 0.8 and 0.9 had them in XXL DIY/Ambrosia.
+  std::error_code e;
+  if (fs::is_directory(before / "Ambrosia", e)) return fs::u8path(Adopt((before / "Ambrosia").u8string(), (folder / "Ambrosia").u8string()));
 #else
-  const fs::path folder = fs::path(home) / ".local/share";
+  const fs::path folder = fs::path(home) / ".local/share", before = folder;
 #endif
 #endif
-  return fs::u8path(Adopt((folder / "XXL Synth").u8string(), (folder / "Ambrosia").u8string()));
+  return fs::u8path(Adopt((before / "XXL Synth").u8string(), (folder / "Ambrosia").u8string()));
 }
 static const fs::path& Root() { static const fs::path root = Find(); return root; }
 static fs::path FolderOf(Kind k) { return Root() / (k == SOUND ? "Sounds" : "Setups"); }
-static const char* Ending(Kind k) { return k == SOUND ? ".xxlsound" : ".xxlsetup"; }
+static const char* Ending(Kind k) { return k == SOUND ? ".ambsound" : ".ambsetup"; }
+static const char* OldEnding(Kind k) { return k == SOUND ? ".xxlsound" : ".xxlsetup"; }      // until 0.9, still read
 static fs::path File(Kind k, const std::string& name) { return FolderOf(k) / fs::u8path(name + Ending(k)); }
 
 std::string Folder() { return Root().u8string(); }
@@ -83,13 +87,14 @@ std::vector<std::string> List(Kind k) {
   std::vector<std::string> names;
   std::error_code e;
   if (Root().empty()) return names;
-  const std::string ending = Ending(k);
   for (fs::directory_iterator i(FolderOf(k), e), end; !e && i != end && names.size() < 2000; i.increment(e)) {
     const std::string n = i->path().filename().u8string();
-    if (n.size() > ending.size() && n[0] != '.' && !n.compare(n.size() - ending.size(), ending.size(), ending)) names.push_back(n.substr(0, n.size() - ending.size()));
+    for (const std::string ending : { Ending(k), OldEnding(k) })
+      if (n.size() > ending.size() && n[0] != '.' && !n.compare(n.size() - ending.size(), ending.size(), ending)) names.push_back(n.substr(0, n.size() - ending.size()));
   }
   auto lower = [](std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; };
   std::sort(names.begin(), names.end(), [&](const std::string& a, const std::string& b) { const std::string x = lower(a), y = lower(b); return x != y ? x < y : a < b; });
+  names.erase(std::unique(names.begin(), names.end()), names.end());       // replaced by a newer one
   return names;
 }
 
@@ -114,9 +119,9 @@ static bool Put(const fs::path& path, const std::string& text, bool keep) {
   return true;
 }
 
-bool Read(Kind k, const std::string& name, std::string* text) { return Get(File(k, name), text); }
+bool Read(Kind k, const std::string& name, std::string* text) { return Get(File(k, name), text) || Get(FolderOf(k) / fs::u8path(name + OldEnding(k)), text); }
 bool Write(Kind k, const std::string& name, const std::string& text) { return Put(File(k, name), text, true); }
-bool ReadSession(std::string* text) { return !Root().empty() && Get(Root() / "Last session.xxlsetup", text); }
-bool WriteSession(const std::string& text) { return Put(Root() / "Last session.xxlsetup", text, false); }
+bool ReadSession(std::string* text) { return !Root().empty() && (Get(Root() / "Last session.ambsetup", text) || Get(Root() / "Last session.xxlsetup", text)); }
+bool WriteSession(const std::string& text) { return Put(Root() / "Last session.ambsetup", text, false); }
 
 }  // namespace library

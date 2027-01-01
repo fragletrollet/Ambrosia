@@ -29,12 +29,22 @@ struct Downsampler {
 };
 
 // What the whole part shares.
+// The matrix of a part, worked out when one of its slots has changed: only the slots in use, and each knob they move once.
+struct MatrixPlan {
+  struct Row { short slot, source, param; bool curved; float amount, depth; } row[kNumSlots];
+  struct Knob { short param; bool limit; float min, max; } knob[kNumSlots];
+  int rows, knobs;
+  uint32_t used;                     // bit n = slot n+1
+  void Make(const float* params);    // all parameters of the part
+};
+
 struct Shared {
   float bend;       // semitones
   float wheel, pressure;
   float tempo;      // BPM
   double beats;     // song position in quarter notes
   bool playing;
+  MatrixPlan matrix;
   const float* audio_in = nullptr;   // kBlock samples, +/-1, for SRC_AUDIO_IN. Null: silence.
 };
 
@@ -80,7 +90,7 @@ class Voice {
  private:
   void Envelopes(const float* p, bool rising);
   void Modulators(const float* p, const Shared& s, bool rising);
-  void Matrix(const float* target);
+  void Matrix(const MatrixPlan& m);
   void Oscillator(int o, const float* p, const Shared& s, float* x);
   void Modulate(const float* p, const Shared& s, float x[2][kBlock]);
   void Equalize(const float* gain, const float* bands, float* x);
@@ -93,7 +103,7 @@ class Voice {
 
   float source_[NUM_SOURCES + 1];
   float smooth_[kNumOld];
-  float depth_[kNumSlots];
+  float depth_[kNumSlots]; uint32_t slots_;
   bool first_;
 
   plaits::Voice osc_[2];

@@ -81,6 +81,12 @@ int main() {
   Check(library::Write(library::SOUND, "b one", "1") && library::Write(library::SOUND, "A two", "2") && library::Write(library::SOUND, "b one", "3"), "write");
   const auto names = library::List(library::SOUND);
   Check(names.size() == 2 && names[0] == "A two" && names[1] == "b one" && library::Read(library::SOUND, "b one", &text) && text == "3", "list and read, the .old file is not listed");
+  { namespace fs = std::filesystem; const fs::path old = fs::u8path(library::Folder()) / "Sounds";
+    { std::ofstream a(old / "c old.xxlsound"), b(old / "A two.xxlsound"); a << "4"; b << "5"; }
+    const auto all = library::List(library::SOUND);
+    Check(all.size() == 3 && all[2] == "c old" && library::Read(library::SOUND, "c old", &text) && text == "4" && library::Read(library::SOUND, "A two", &text) && text == "2", "files with the old ending are found, the newer one wins");
+    { std::ofstream s(fs::u8path(library::Folder()) / "Last session.xxlsetup"); s << "old"; }
+    Check(library::ReadSession(&text) && text == "old", "and the last session"); }
   Check(library::List(library::SETUP).empty() && library::WriteSession("s") && library::ReadSession(&text) && text == "s", "setups and the last session are kept apart");
 
   { Fx f; const double on = f.Level(3); f.Press(.1); f.Level(4); const double off = f.Level(2); f.p[FX_SEED] = 1; f.Level(.5); const double held = f.Level(.8); f.Level(1); f.p[FX_SEED] = 0; const double again = f.Level(3);

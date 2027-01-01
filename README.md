@@ -6,12 +6,12 @@
 
 *The pictures are computer renders. No hardware has been built yet.*
 
-## Download version 0.9.0
+## Download version 0.9.1
 
 | | |
 |---|---|
-| **Windows**, 64 bit: VST3 and standalone | [Ambrosia-0.9.0-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.0-windows.zip) |
-| **Mac**, macOS 11 or newer, Intel and Apple silicon: VST3, AU and standalone | [Ambrosia-0.9.0-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.0-mac.zip) |
+| **Windows**, 64 bit: VST3 and standalone | [Ambrosia-0.9.1-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-windows.zip) |
+| **Mac**, macOS 11 or newer, Intel and Apple silicon: VST3, AU and standalone | [Ambrosia-0.9.1-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-mac.zip) |
 | **Manual** | [Ambrosia-manual.pdf](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-manual.pdf) |
 
 The files are not signed, so Windows and macOS will warn you. Here is how to install on [Windows](GUIDE.md#install-on-windows-64-bit) and on a [Mac](GUIDE.md#install-on-a-mac-macos-11-or-newer-intel-and-apple-silicon).
@@ -53,7 +53,7 @@ The front panel can still change. What did you reach for that wasn't there? Wher
 
 This repository holds the source code of the plugin. [GUIDE.md](GUIDE.md) has the details: how to use the panel, [how to build it](GUIDE.md#building), and what is original and what is modelled.
 
-[Ambrosia-0.9.0-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.0-source.zip) also contains the exact versions of the other open-source code it is built on.
+[Ambrosia-0.9.1-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.9.1-source.zip) also contains the exact versions of the other open-source code it is built on.
 
 ## Licence and credits
 
