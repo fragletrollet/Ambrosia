@@ -1,12 +1,14 @@
 """Turns the approved panel drawing into the plugin's background picture and control positions.
 Usage: make_panel.py PANEL_PY FONT_DIR OUT_DIR   (needs node with playwright)"""
-import sys,os,json,subprocess,tempfile,re
+import sys,os,json,subprocess,tempfile,re,shutil
 src,fonts,out=sys.argv[1:4]; T=tempfile.mkdtemp()
 s=open(src).read()
 # All lights off: the plugin draws them. Buttons keep their plain colour.
 s=s.replace('def led(x, y, col=\'#fff\', name=\'\', r=1.0):','def led(x, y, col=\'#fff\', name=\'\', r=1.0):\n    col=\'#fff\'')
 s=s.replace("('PLAY', LTEAL)","('PLAY', None)")
 for n in("('RANDOM', LTEAL)","('DRUMS', LPINK)","('BRANCH', LAMB)"): assert n in s; s=s.replace(n,n.split(',')[0]+', None)')
+logo=os.path.join(os.path.dirname(os.path.abspath(src)),'unknown-cause-logo.svg')      # optional, see LOGO.md
+if os.path.exists(logo): shutil.copy(logo,T)
 open(T+'/p.py','w').write(s); subprocess.run([sys.executable,T+'/p.py',T],check=True,stdout=subprocess.DEVNULL)
 L=json.load(open(T+'/layers.json')); P=json.load(open(T+'/panel.json'))['parts']
 X0,W,H,S=34.0,415.0,179.2,8

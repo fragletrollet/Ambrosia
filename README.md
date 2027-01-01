@@ -187,3 +187,5 @@ a song with this many parameters was slow, and MIDI keyboards plugged in later w
 The plugin as a whole: GPL3 or later (`LICENSE`), because it contains the drum map from Grids. Without `core/gpl/`, the code for this
 project and the Mutable Instruments code are MIT. DPF and pugl are ISC, NanoVG is zlib, RtAudio and RtMidi are MIT, the Barlow font has the SIL Open Font License.
 See `licenses/`. This is not a Mutable Instruments product.
+
+The Unknown Cause name and logo are not covered by these licences. If you share your own version, replace the logo on the panel. See `LOGO.md`.
