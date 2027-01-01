@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>Ambrosia @VERSION@</title>
+  <welcome file="welcome.html" mime-type="text/html"/>
+  <readme file="licences.txt" mime-type="text/plain"/>
+  <conclusion file="conclusion.html" mime-type="text/html"/>
+  <!-- Everything goes into the home folder of the person who installs it. -->
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <volume-check><allowed-os-versions><os-version min="11.0"/></allowed-os-versions></volume-check>
+  <choices-outline><line choice="vst3"/><line choice="au"/><line choice="app"/></choices-outline>
+  <choice id="vst3" title="VST3 plugin" description="For Ableton Live, Bitwig, Cubase, Reaper, Studio One and others."><pkg-ref id="unknowncause.ambrosia.vst3"/></choice>
+  <choice id="au" title="Audio Unit plugin" description="For Logic Pro, GarageBand, MainStage and others."><pkg-ref id="unknowncause.ambrosia.au"/></choice>
+  <choice id="app" title="Ambrosia without a music program" description="Plays by itself, with a MIDI keyboard, the computer keyboard or the mouse."><pkg-ref id="unknowncause.ambrosia.app"/></choice>
+  <pkg-ref id="unknowncause.ambrosia.vst3" version="@VERSION@">vst3.pkg</pkg-ref>
+  <pkg-ref id="unknowncause.ambrosia.au" version="@VERSION@">au.pkg</pkg-ref>
+  <pkg-ref id="unknowncause.ambrosia.app" version="@VERSION@">app.pkg</pkg-ref>
+</installer-gui-script>

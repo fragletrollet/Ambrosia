@@ -12,6 +12,15 @@ Source code: https://github.com/fragletrollet/Ambrosia
 `Ambrosia.exe` is the same instrument without a music program. The file is not signed, so Windows may warn about it.
 
 ## Install on a Mac (macOS 11 or newer, Intel and Apple silicon)
+**The easy way: the installer**
+1. Close your music program and double-click `Ambrosia-0.9.1-mac-installer.pkg`. The file is not signed with a paid Apple certificate, so macOS stops it. Click Done.
+2. Open System Settings > Privacy & Security, scroll down, and click Open Anyway beside the name of the file. Confirm with your password.
+3. The installer opens. Click through it. Customize lets you leave out the VST3, the Audio Unit or the program.
+4. Start the music program. If Ambrosia isn't there, rescan the plugins.
+
+Everything goes into your own home folder, and nothing more needs to be unblocked. The program without a host is in `Applications` in your home folder.
+
+**By hand: the zip**
 1. Unzip `Ambrosia-0.9.1-mac.zip`.
 2. In Finder choose Go > Go to Folder and type `~/Library/Audio/Plug-Ins`.
 3. Copy `Ambrosia.vst3` to the folder `VST3`, and `Ambrosia.component` to `Components` (Logic and GarageBand use that one).
@@ -93,7 +102,7 @@ the effect run by itself again. A song does not store this state.
 
 ### Playing notes
 - In a music program: like any other instrument, with notes, velocity, pitch bend, wheel, pressure and sustain pedal.
-- `Ambrosia.exe` / `Ambrosia` (Mac, opens with a Terminal window beside it): all MIDI keyboards are opened by themselves, also when plugged in later (up to 3 seconds).
+- `Ambrosia.exe` / `Ambrosia` (Mac; the one from the zip opens with a Terminal window beside it): all MIDI keyboards are opened by themselves, also when plugged in later (up to 3 seconds).
   A keyboard that another program is using may be blocked on Windows until that program lets it go.
 - The computer keyboard in the program without a host: A W S E D F T G Y H U J K O L P are the keys from C upwards, Z and X change octave.
   In a music program the plugin leaves the computer keyboard alone.
