@@ -21,7 +21,7 @@ using namespace xxl;
 // What the engine tells the panel: voices sounding, place in the sequence of each part, what presses SEED and FREEZE, the last keys
 // played, and the one-shots that have fired in the part and pattern the panel shows: three bits for a step, seven steps in a word,
 // and in the last word also which part (from bit 3) and pattern (from bit 6) it is.
-enum { OUT_VOICES, OUT_STEP, OUT_BUTTONS = OUT_STEP + kNumParts, OUT_KEY, OUT_USED = OUT_KEY + Engine::kKeyEvents, kUsedWords = 10, kNumOutputs = OUT_USED + kUsedWords };
+enum { OUT_VOICES, OUT_STEP, OUT_BUTTONS = OUT_STEP + kNumParts, OUT_KEY, OUT_USED = OUT_KEY + Engine::kKeyEvents, kUsedWords = 10, OUT_PATTERN = OUT_USED + kUsedWords, kNumOutputs };
 // The patterns are kept as text, one for each pattern and part: the state of the plugin. One more only carries messages from
 // the panel to the engine, "number what", and is saved empty: see Message.
 enum { kNumStates = kNumPatterns * kNumParts };
@@ -50,13 +50,14 @@ class XxlPlugin : public Plugin {
   const char* getDescription() const override { return "Sixteen-voice synthesizer, the software version of a DIY hardware design"; }
   const char* getMaker() const override { return "Unknown Cause"; }
   const char* getLicense() const override { return "GPL-3.0-or-later"; }
-  uint32_t getVersion() const override { return d_version(0, 12, 1); }
+  uint32_t getVersion() const override { return d_version(0, 13, 0); }
 
   void initParameter(uint32_t i, Parameter& q) override {
     if (i >= uint32_t(kNumHost)) {
       const int o = int(i) - kNumHost;
       q.hints = kParameterIsOutput | kParameterIsInteger;
       if (o == OUT_VOICES) { q.name = "Voices sounding"; q.symbol = "VOICES_SOUNDING"; }
+      else if (o == OUT_PATTERN) { q.name = "Pattern playing"; q.symbol = "PATTERN_PLAYING"; }
       else if (o >= OUT_USED) { q.name = "One-shots used " + String(o - OUT_USED + 1); q.symbol = "ONE_SHOTS_USED_" + String(o - OUT_USED + 1); }
       else if (o >= OUT_KEY) { q.name = "Key event " + String(o - OUT_KEY + 1); q.symbol = "KEY_EVENT_" + String(o - OUT_KEY + 1); }
       else if (o == OUT_BUTTONS) { q.name = "Effects buttons playing"; q.symbol = "FX_BUTTONS_PLAYING"; }
@@ -153,7 +154,7 @@ class XxlPlugin : public Plugin {
   float getParameterValue(uint32_t i) const override {
     if (i < uint32_t(kNumHost)) return want_[i];
     const int o = int(i) - kNumHost;
-    return float(o == OUT_VOICES ? engine_.SoundingMask() : o >= OUT_USED ? UsedWord(o - OUT_USED) : o >= OUT_KEY ? engine_.key_event(o - OUT_KEY) : o == OUT_BUTTONS ? engine_.buttons() : engine_.position(o - OUT_STEP));
+    return float(o == OUT_VOICES ? engine_.SoundingMask() : o == OUT_PATTERN ? engine_.playing_pattern() + 1 : o >= OUT_USED ? UsedWord(o - OUT_USED) : o >= OUT_KEY ? engine_.key_event(o - OUT_KEY) : o == OUT_BUTTONS ? engine_.buttons() : engine_.position(o - OUT_STEP));
   }
   void setParameterValue(uint32_t i, float v) override {
     if (i >= uint32_t(kNumHost)) return;

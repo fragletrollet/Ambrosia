@@ -61,7 +61,7 @@ bool ReadPattern(const std::string& text, PartPattern* out) {
     return std::max(lo, std::min(hi, v));
   };
   if (Next(0, 99) != 1 || !ok) return false;
-  p.length = int(Next(1, kMaxSteps)); p.rate = int(Next(0, 9));
+  p.length = int(Next(1, kMaxSteps)); p.rate = int(Next(0, kNumRates - 1));
   while (ok && *s == ';') {
     const char kind = s[1];
     if (kind != 's' && kind != 'l') return false;

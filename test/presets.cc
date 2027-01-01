@@ -115,14 +115,26 @@ int main() {
     printf("     delay: knob %.3f s, after one tap %.3f, after two taps 0.4 s apart %.3f, after a long press %.3f\n", free, one, two, knob);
     Check(fabs(one - free) < .01 && fabs(two - .2) < .01 && fabs(knob - free) < .01, "taps set the delay (DENSITY at 30 %: half the time), one tap changes nothing"); }
   // Curves: nothing outside the picture, whatever the settings are, and the names of the plain waves.
-  { bool fits = true; Curve v; float q[NUM_PARAMS];
+  { bool fits = true; Curve v; float window = 0; float q[NUM_PARAMS];
     for (int k = 0; k < 3000; ++k) {
       for (int i = 0; i < NUM_PARAMS; ++i) { const ParamInfo& n = kParams[i]; const int r = rand() % 4; q[i] = r == 0 ? n.min : r == 1 ? n.max : n.min + Rnd() * (n.max - n.min); if (IsStepped(n.kind)) q[i] = roundf(q[i]); }
-      if (k % 2) DrawEnvelope(q + ENV1_TYPE, 29, &v); else { DrawModulator(q + MOD1_RATE, 120, 29, &v); WaveName(q + MOD1_RATE); }
+      if (k % 2) DrawEnvelope(q + ENV1_TYPE, 29, &v, &window); else { DrawModulator(q + MOD1_RATE, 120, 29, &v, &window); WaveName(q + MOD1_RATE); }
       for (int x = 0; x < Curve::WIDTH; ++x) fits = fits && v.low[x] <= v.high[x] && v.high[x] < 29 && v.segment[x] < 6;
+      if (k % 8 == 7) window = 0;
       fits = fits && v.seconds > 0 && v.key_up < Curve::WIDTH;
     }
     Check(fits, "curves stay inside the picture");
+    // Faster has to look faster: the scale stands still, and there are more waves. Only then the next scale.
+    { for (int i = 0; i < NUM_PARAMS; ++i) q[i] = kParams[i].def;
+      q[MOD1_CYCLE] = 1; window = 0; float was = 0; int scales = 0, waves = 0; bool right = true;
+      for (int k = 0; k <= 200; ++k) {
+        q[MOD1_RATE] = k / 200.0f; DrawModulator(q + MOD1_RATE, 120, 29, &v, &window);
+        int n = 0; for (int x = 1; x < Curve::WIDTH; ++x) n += v.high[x] >= 15 && v.high[x - 1] < 15;
+        if (window == was) right = right && n >= waves; else { ++scales; was = window; }
+        waves = n; right = right && n <= 21;
+      }
+      printf("     RATE from end to end: %d scales\n", scales);
+      Check(right && scales > 1 && scales < 7, "RATE up: more waves on a scale that stands still"); }
     for (int i = 0; i < NUM_PARAMS; ++i) q[i] = kParams[i].def;
     std::string names = WaveName(q + MOD1_RATE); q[MOD1_SHAPE] = .65f; names += WaveName(q + MOD1_RATE); q[MOD1_SHAPE] = .5f; q[MOD1_SLOPE] = 1; names += WaveName(q + MOD1_RATE); q[MOD1_SLOPE] = 0; names += WaveName(q + MOD1_RATE);
     Check(names == "TRIANGLESINESAW UPSAW DOWN", names.c_str()); }

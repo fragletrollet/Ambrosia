@@ -125,6 +125,7 @@ void Voice::Init(int index) {
   index_ = index;
   active_ = gate_ = trigger_ = false; fire_ = 0;
   note_ = target_ = 60; velocity_ = detune_ = random_ = level_ = 0;
+  own_pan_ = own_tune_ = own_octaves_ = 0;
   quiet_ = 0;
   first_ = true;
   for (int i = 0; i < 2; ++i) {
@@ -194,6 +195,7 @@ void Voice::Oscillator(int o, const float* all, const Shared& s, float* x) {
   // Plaits is tuned for the 47872 Hz its converter really runs at.
   patch.note = -.0461f + note_ + s.bend + detune_ + roundf(P(TUNE)) + P(FINE) + .3f * P(DRIFT) * drift_[o]
       + (IsAudio(int(P(FM_SRC))) ? 0.0f : fm * fabsf(fm) * 48.0f * source_[int(P(FM_SRC))]);    // the other sources: see Modulate
+  if (own_tune_ != 0) patch.note += own_tune_;          // by itself: at zero every bit stays as it was
   // Just under 1: rounding at exactly 1 can take a table index past the end.
   const float top = .9995f;
   patch.harmonics = min(P(HARMONICS), top);
@@ -235,7 +237,8 @@ void Voice::Modulate(const float* p, const Shared& s, float x[2][kBlock]) {
     source[o] = int(q[OSC_A_FM_SRC]);
     Warp2x& w = warp_[o];
     w.Write(x[o]);
-    const float note = note_ + s.bend + detune_ + roundf(q[OSC_A_TUNE]) + q[OSC_A_FINE];
+    float note = note_ + s.bend + detune_ + roundf(q[OSC_A_TUNE]) + q[OSC_A_FINE];
+    if (own_tune_ != 0) note += own_tune_;
     // An oscillator modulating itself turns to noise much earlier, so it gets a third of the depth.
     const float goal = !IsAudio(source[o]) ? 0.0f : FmDepth(q[OSC_A_FM], note) * (source[o] == SRC_OSC_A + o ? .35f : 1.0f);
     if (first_) { memset(w.line, 0, sizeof(w.line)); w.Write(x[o]); last_[o][0] = last_[o][1] = 0; }
@@ -500,18 +503,21 @@ void Voice::Render(const float* target, const Shared& s, ToAnalog* out) {
   level_ = gain_;
 
   const float place = (index_ & 1 ? 1.0f : -1.0f) * (1.0f - (index_ >> 1) * .11f);
-  const float pan = Clamp(p[AMP_PAN] + p[AMP_SPREAD] * place + p[AMP_PAN_MOD] * source_[int(p[AMP_PAN_SRC])], -1, 1);
+  float sum = p[AMP_PAN] + p[AMP_SPREAD] * place + p[AMP_PAN_MOD] * source_[int(p[AMP_PAN_SRC])];
+  if (own_pan_ != 0) sum += own_pan_;
+  const float pan = Clamp(sum, -1, 1);
   const float angle = (pan + 1.0f) * .78539816f;
   out->left = gain_ * cosf(angle) * 1.41421356f;
   out->right = gain_ * sinf(angle) * 1.41421356f;
   out->send = p[AMP_FX];
 
   // Filter controls.
-  const float octaves = p[FILTER_ENV] * 7.0f * source_[int(p[FILTER_ENV_SRC])]
+  float octaves = p[FILTER_ENV] * 7.0f * source_[int(p[FILTER_ENV_SRC])]
       + p[FILTER_MOD] * 5.0f * source_[int(p[FILTER_MOD_SRC])]
       + p[VOICE_WHEEL] * 5.0f * s.wheel
       + p[FILTER_KEY] * (note_ + s.bend - 60.0f) / 12.0f
       - (1.0f - brightness_) * 6.0f;
+  if (own_octaves_ != 0) octaves += own_octaves_;
   out->cutoff = Clamp(FilterHz(p[FILTER_FREQ]) * exp2f(octaves), 10.0f, 24000.0f);
   out->resonance = p[FILTER_RESO];
   out->drive = p[FILTER_DRIVE];

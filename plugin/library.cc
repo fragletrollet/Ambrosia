@@ -158,6 +158,8 @@ bool Write(Kind k, const std::string& name, const std::string& text) { return Pu
 bool ReadSession(std::string* text) { return !Root().empty() && (Get(Root() / "Last session.ambsetup", text) || Get(Root() / "Last session.xxlsetup", text)); }
 bool WriteSession(const std::string& text) { return Put(Root() / "Last session.ambsetup", text, false); }
 double WindowSize() { std::string t; return !Root().empty() && Get(Root() / "Window.txt", &t) ? std::min(1.0, std::max(0.0, atof(t.c_str()))) : 0; }
+bool HelpOn() { std::string t; return !Root().empty() && Get(Root() / "Help.txt", &t) && t[0] == '1'; }
+void KeepHelp(bool on) { Put(Root() / "Help.txt", on ? "1" : "0", false); }
 void KeepWindowSize(double size) { Put(Root() / "Window.txt", std::to_string(size), false); }
 
 }  // namespace library

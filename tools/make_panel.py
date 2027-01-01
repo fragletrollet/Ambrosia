@@ -14,7 +14,7 @@ def big(a,b):
     global s
     assert s.count(a)==1,(s.count(a),a); s=s.replace(a,b)
 def tact_r(n): return 2.75 if n.startswith('multiply') else 2.9 if n.startswith(('segment','choose','mix')) else 2.7 if re.match('envelope [123]',n) else 3 if n.startswith(('fx','eq')) else 3.1
-def led_r(n,r): return 1.5 if n=='notes from' else 1.1 if n.startswith('fx ') and n.endswith('light') else 1 if re.match('envelope [123]|choose',n) else 1.2 if 'model' in n or n.startswith('segment') else 1.25
+def led_r(n,r): return 1.5 if n=='notes from' else 1.2 if n.startswith('pattern light') else 1.1 if n.startswith('fx ') and n.endswith('light') else 1 if re.match('envelope [123]|choose',n) else 1.2 if 'model' in n or n.startswith('segment') else 1.25
 import inspect
 big("def tact(x, y, name):","import re\n"+inspect.getsource(tact_r)+inspect.getsource(led_r)+"def tact(x, y, name):")
 big('r="2.3" fill="#2b3034"','r="{tact_r(name)}" fill="#2b3034"')
@@ -25,6 +25,7 @@ big("text(mx(x+16.5)-6.3, SB+.85, 'SOURCE', 1.9,","text(mx(x+16.5)-6.3, SB+.85, 
 big("text(A1-6.3, SB+.85, 'SOURCE', 1.9,","text(A1-6.4, SB+.9, 'SOURCE', 2.15,")
 big("text(A2+3.5, SB+1.6, 'SLOT', 1.9,","text(A2+3.9, SB+1.95, 'SLOT', 2.15,")
 big("text(CX, EY+5.45, 'SOURCE', 2.2)","text(CX, EY+5.6, 'SOURCE', 2.45)")
+big("enumerate(['#ffb04d', '#ffcf94', '#fff', '#fff'])","enumerate(['#fff']*4)"); big('cy="{f(RM_-6.12)}" r=".8"','cy="{f(RM_-6.12)}" r="1.2"')
 big("n, 1.72, sp=.02","n, 1.88, sp=.02")
 logo=os.path.join(os.path.dirname(os.path.abspath(src)),'unknown-cause-logo.svg')      # optional, see LOGO.md
 if os.path.exists(logo): shutil.copy(logo,T)

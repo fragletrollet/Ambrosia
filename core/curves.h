@@ -14,8 +14,10 @@ struct Curve {
   int zero;                             // row of the value 0 if the curve goes below it, otherwise -1
   int next[8], num_next;                // columns where a new note moves on to the next step
 };
-void DrawEnvelope(const float* p, int height, Curve* c);          // p = ENVx_TYPE parameter of the envelope
-void DrawModulator(const float* p, float tempo, int height, Curve* c);      // p = MODx_RATE: two cycles, or one pulse
+// window: the seconds from edge to edge. It stands still while a knob turns, so that faster looks faster, and goes one step
+// along only when the curve leaves the picture or gets too small in it. Give back what it was; 0 = choose one that fits.
+void DrawEnvelope(const float* p, int height, Curve* c, float* window);      // p = ENVx_TYPE parameter of the envelope
+void DrawModulator(const float* p, float tempo, int height, Curve* c, float* window);      // p = MODx_RATE
 
 const char* WaveName(const float* p);      // the nearest wave with a common name, p = MODx_RATE
 

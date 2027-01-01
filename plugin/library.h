@@ -19,4 +19,7 @@ bool WriteSession(const std::string& text);
 // The width the window had last, as a part of the screen's width. 0: not known.
 double WindowSize();
 void KeepWindowSize(double size);
+// The help mode: ? HELP in the corner of the panel.
+bool HelpOn();
+void KeepHelp(bool on);
 }

@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 #include "core/engine.h"
+#include "core/preview.h"
+#include "stmlib/utils/random.h"
 #include "core/presets.h"
 #include "core/preset_file.h"
 using namespace xxl;
@@ -75,6 +77,36 @@ int main() {
     bool same = true; const float f = r.e->Get(HostIndex(0, FX_DENSITY)); for (int i = 0; i < 400; ++i) { r.e->Control(); r.e->MoveEffects(); same &= r.Get(FX_DENSITY) == f; r.e->Done(); ++r.block; } Check("  used up: its own values are skipped too", same); }
   { PartPattern p; p.length = 48; p.step[5] = PatternStep(); p.step[5].bits = 9 | T_MOD << kOnce; p.step[5].note = -7; p.step[5].length = kTie; p.step[5].cv[1] = -.25f; p.step[63].chord[2] = 7; p.step[63].micro = -30; p.Put({ 5, FILTER_FREQ, .333f, .2f, W_ELSE }); PartPattern q; const std::string t = WritePattern(p);
     printf("  %s\n", t.c_str()); Check("a pattern as text and back", ReadPattern(t, &q) && WritePattern(q) == t && q.step[5].cv[1] == -.25f && q.lock[0].when == W_ELSE); PartPattern x = q; Check("damaged text is refused", !ReadPattern(t + "x", &x) && !ReadPattern(";s 1", &x) && !ReadPattern("", &x)); }
+  // Every voice by itself. Engine::Render has to run for these, so they look at the sound.
+  { auto Play = [](int p, float v, int voice, int q = -1, float w = 0) {
+      stmlib::Random::Seed(1); std::unique_ptr<Engine> e(new Engine); e->Set(AMP_SPREAD, 0); e->Set(VOICE_MODE, 0); e->Set(FX_DRYWET, 0); e->Set(FX_REVERB, 0); e->Set(AMP_FX, 0);
+      if (p >= 0) e->Set(HostIndex(0, p + (voice - 1) * kOwnStride), v); if (q >= 0) e->Set(HostIndex(0, q), w);
+      const uint8_t d[3] = { 0x90, 60, 100 }; e->Midi(d, 3); std::vector<float> s; float l[kBlock], r[kBlock];
+      for (int i = 0; i < 2000; ++i) { e->Render(l, r); s.insert(s.end(), l, l + kBlock); s.insert(s.end(), r, r + kBlock); } return s; };
+    auto Side = [](const std::vector<float>& s, int side) { double sum = 0; for (size_t i = 0; i < s.size(); ++i) if (int(i / kBlock) % 2 == side) sum += s[i] * s[i]; return sum; };
+    const std::vector<float> plain = Play(-1, 0, 1);
+    Check("voices: all at zero, and another voice turned, change nothing", Side(plain, 0) > .1 && Play(VOICE1_PAN, 0, 1) == plain && Play(VOICE1_PAN, -1, 2) == plain && Play(VOICE1_TUNE, .5f, 7) == plain);
+    const std::vector<float> left = Play(VOICE1_PAN, -1, 1); Check("  PAN hard left", Side(left, 1) < 1e-6 * Side(left, 0));
+    Check("  PAN is added to the part's PAN", Play(VOICE1_PAN, .5f, 1, AMP_PAN, -.5f) == plain);
+    Check("  TUNE is in cents, as FINE of both oscillators", [&] { auto a = Play(VOICE1_TUNE, .5f, 1); return a != plain && Side(a, 0) > .1; }());
+    Check("  CUTOFF in octaves", Side(Play(VOICE1_CUTOFF, -1, 1, FILTER_FREQ, .4f), 0) < .9 * Side(Play(-1, 0, 1, FILTER_FREQ, .4f), 0));
+    bool place = true; for (int i = 0; i < kNumHost; ++i) { int k, p; FromHost(i, &k, &p); place &= HostIndex(k, p) == i; } Check("  they come last in the list of parameters, once", place && HostIndex(0, VOICE16_CUTOFF) == kNumHost - 1 && HostIndex(5, VOICE1_PAN) == HostIndex(0, VOICE1_PAN)); }
+  { PartPattern p; bool ok = true; for (int i = 0; i < kNumRates; ++i) { p.rate = i; PartPattern q; ok &= ReadPattern(WritePattern(p), &q) && q.rate == i && DivBeats(i) > 0; } Rig r; r.P().rate = 17; r.On(1); r.On(2); r.Set(SEQ_PLAY, 1); r.Run(.5); Check("SPEED: all eighteen, kept with the pattern", ok && Near(DivBeats(17) * 12, 1) && notes.size() == 2 && Near(notes[1].on, 1 / 12.)); }
+  // The picture of the steps has to be what the engine plays.
+  { int wrong = 0; PreviewNote q[128]; srand(3);
+    for (int k = 0; k < 60; ++k) {
+      Rig r; r.P().length = 1 + rand() % 64; r.P().rate = 2 + rand() % 8;
+      for (int i = 1; i <= r.P().length; ++i) if (rand() % 3 == 0) { r.On(i, rand() % 24 - 12); r.S(i).length = .1f * (1 + rand() % 9); r.S(i).micro = (signed char)(i > 1 ? rand() % 60 - 30 : 0); }
+      r.Set(SEQ_SWING, k & 1 ? .6f : 0); r.Set(SEQ_FILL, k & 2 ? .6f : 0); r.Set(SEQ_FILL_LINE, rand() % 3); r.Set(DRUM_X, rand() % 100 * .01f); r.Set(DRUM_Y, rand() % 100 * .01f);
+      if (k & 4) { r.Set(CHAIN_CHANCE, 0); r.Set(CHAIN_ELSE, B_UP); }
+      const double size = DivBeats(r.P().rate); const int span = r.P().length; std::vector<float> h(NUM_PARAMS); for (int i = 0; i < NUM_PARAMS; ++i) h[i] = r.Get(i);
+      const int n = Preview(h.data(), r.P(), 0, float(span), q, 128);
+      r.Set(SEQ_PLAY, 1); r.Run(span * size - .01); int m = 0;
+      for (auto& x : notes) { bool found = false; for (int i = 0; i < n; ++i) found |= fabs(q[i].start * size - x.on) < size / 12 + 2 * kTick && lrintf(q[i].pitch + 48) == lrintf(x.pitch); m += x.id >= 0; if (!found && x.id >= 0) { ++wrong; printf("  %d: at %.3f pitch %.0f, %d steps of %.3f\n", k, x.on / size, x.pitch, span, size); if (!found && x.id >= 0) for (int i = 0; i < n; ++i) if (fabs(q[i].start - x.on / size) < 1) printf("     picture %.3f %.1f\n", q[i].start, q[i].pitch + 48); } }
+      if (n != m) printf("  %d: %d notes, not %d\n", k, n, m);
+      wrong += abs(n - m);
+    }
+    printf("  picture: %d notes differ\n", wrong); Check("the picture of the steps is what the engine plays, 60 patterns", wrong == 0); }
   for (int i = 1; i < kNumSetups; ++i) { Rig r; std::vector<float> h(kNumHost); Bank b; LoadSetup(i, h.data(), &b); for (int k = 0; k < kNumHost; ++k) r.e->Set(k, h[k]); for (int k = 0; k < kNumParts; ++k) r.P(k) = b.Get(0, k); r.Set(SEQ_CLOCK, 1);
     r.Run(32); int c[kNumParts] = { 0 }; for (auto& n : notes) ++c[n.part]; printf("  %-22s notes in 8 bars:", SetupName(i)); for (int k : c) printf(" %d", k); puts(""); Check("  plays, and is not old any more", notes.size() > 25 && !IsOld(h.data()));
     std::vector<float> g(kNumHost); Bank a; const std::string t = WriteSetup(h.data(), b); Check("  saved and read", ReadSetup(t, g.data(), &a) && WriteSetup(g.data(), a) == t); }

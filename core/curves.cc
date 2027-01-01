@@ -50,7 +50,19 @@ struct Plot {
   }
 };
 
-void DrawEnvelope(const float* p, int height, Curve* c) {
+// The steps of the time scale, in seconds.
+static const float kWindows[] = { .002f, .005f, .01f, .02f, .05f, .1f, .2f, .5f, 1, 2, 5, 10, 20, 50, 100, 200, 400 };
+enum { kNumWindows = sizeof(kWindows) / sizeof(kWindows[0]) };
+// length: what has to be seen. It may fill from least to most of the picture, and at most start of a new one.
+static float Window(float before, float length, float least, float most, float start, int smallest) {
+  int i = -1;
+  for (int k = smallest; k < kNumWindows; ++k) if (kWindows[k] == before) i = k;
+  if (i >= 0 && length <= most * before && (length >= least * before || i == smallest)) return before;
+  for (i = smallest; i < kNumWindows - 1 && length > start * kWindows[i]; ++i) {}
+  return kWindows[i];
+}
+
+void DrawEnvelope(const float* p, int height, Curve* c, float* window) {
   // How long the parts take: before the key is let go, and after.
   const int type = int(p[0]);
   float on = 0, off = 0; int steps = 0; bool waits = true;
@@ -77,8 +89,9 @@ void DrawEnvelope(const float* p, int height, Curve* c) {
     if (mode < .33f) { on = time * t[3]; off = time * (1 - t[3]); }
     else { on = mode < .67f ? time : 2 * time; waits = false; }
   }
-  const float plateau = max(.25f * (on + off), steps ? .1f : .002f);
-  const float seconds = (on + off + plateau * (steps ? steps : waits ? 1 : .15f)) * 1.03f;
+  // What is between them has a fixed part of the picture: the key that is held, or the pauses between the notes.
+  const float rest = steps ? min(.12f, .5f / steps) : waits ? .15f : .02f, space = 1 - rest * (steps ? steps : 1);
+  const float seconds = *window = Window(*window, on + off, .2f * space, space, space, 4), plateau = rest * seconds;
   // Short ones are slowed down and long ones are played fast: 4 to 32 blocks in each column.
   const float ticks = seconds * kControlRate, want = max(4.0f * Curve::WIDTH, min(32.0f * Curve::WIDTH, ticks)), speed = ticks / want;
   const int key_up = waits ? int((on + plateau) * kControlRate / speed) : int(want) + 1, pause = int(plateau * kControlRate / speed);
@@ -102,18 +115,22 @@ void DrawEnvelope(const float* p, int height, Curve* c) {
   }
 }
 
-void DrawModulator(const float* p, float tempo, int height, Curve* c) {
+void DrawModulator(const float* p, float tempo, int height, Curve* c, float* window) {
   const bool cycle = p[MOD1_CYCLE - MOD1_RATE] > .5f;
   const int ticks = 8 * Curve::WIDTH;
-  const float cycles = cycle ? 2.0f : 1.15f, hz = cycles * kControlRate / ticks;
+  // One cycle at least, and twenty at most: the waves come closer together as RATE goes up.
+  const float length = 1 / ModHz(p, tempo);
+  *window = Window(*window, length, cycle ? .05f : .15f, cycle ? 1.0f : .87f, cycle ? .34f : .87f, 0);
+  const float cycles = *window / length, hz = cycles * kControlRate / ticks;
   Modulator m; m.Init();
-  // The smoothing needs a moment to settle: start two cycles early.
+  // The smoothing needs a moment to settle: start some whole cycles early.
   float ramp = 0;
-  if (cycle) for (int i = 0; i < ticks; ++i) { m.Process(p, hz, &ramp, false, true); ramp += hz / kControlRate; if (ramp >= 1) ramp -= 1; }
+  const int early = int(max(1.0f, floorf(cycles)) * ticks / cycles + .5f);
+  if (cycle) for (int i = 0; i < early; ++i) { m.Process(p, hz, &ramp, false, true); ramp += hz / kControlRate; if (ramp >= 1) ramp -= 1; }
   Plot plot(c, height, ticks, cycle ? -1 : 0, 1);
   ramp = 0;
   for (int i = 0; i < ticks; ++i) { plot.Add(m.Process(p, hz, &ramp, i == 0, true), -1); ramp += hz / kControlRate; if (ramp >= 1) ramp -= 1; }
-  c->seconds = cycles / ModHz(p, tempo);
+  c->seconds = *window;
 }
 
 const char* WaveName(const float* p) {

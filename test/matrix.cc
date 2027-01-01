@@ -36,10 +36,10 @@ int main() {
       for (int i = 0; i < kNumHost; ++i) kept &= before[i] == g.e.Get(i);
     }
     Check("no destination changes the knob itself", kept && moved); }
-  { Rig g; g.Set(FILTER_FREQ, .2f); g.Wheel(127); g.Slot(15, SRC_WHEEL, "CUTOFF", .1f); g.Slot(16, SRC_WHEEL, "CUTOFF", .2f); g.Slot(31, SRC_WHEEL, "RESONANCE", .5f); g.Set(FILTER_RESO, 0); g.Slot(31, SRC_WHEEL, "CUTOFF", .3f, 1); g.Note(60, 100); g.Run(.3);
+  { Rig g; g.Set(FILTER_FREQ, .2f); g.Wheel(127); g.Slot(15, SRC_WHEEL, "FILTER FREQUENCY", .1f); g.Slot(16, SRC_WHEEL, "FILTER FREQUENCY", .2f); g.Slot(31, SRC_WHEEL, "FILTER RESO", .5f); g.Set(FILTER_RESO, 0); g.Slot(31, SRC_WHEEL, "FILTER FREQUENCY", .3f, 1); g.Note(60, 100); g.Run(.3);
     int v = 0; while (!g.e.voice_[v].active()) ++v;
     const MatrixPlan& m = g.e.part_[0].shared.matrix; printf("  slots 16, 17 and 32: %d rows, %d knobs, mask %08x\n", m.rows, m.knobs, m.used); const bool three = m.rows == 3 && m.knobs == 2 && m.used == 0x80018000u && fabsf(g.e.voice_[v].depth_[31] - .5f) < .01f;
-    g.Slot(31, SRC_OFF, "RESONANCE", .5f); g.Run(.05); Check("slots up to 32 work, and an empty one costs nothing", three && m.rows == 2 && g.e.voice_[v].depth_[31] == 0); }
+    g.Slot(31, SRC_OFF, "FILTER RESO", .5f); g.Run(.05); Check("slots up to 32 work, and an empty one costs nothing", three && m.rows == 2 && g.e.voice_[v].depth_[31] == 0); }
   { Rig g; g.Set(SEQ_CLOCK, 1); g.Set(SEQ_PLAY, 1); g.On(1); g.On(5); g.P().step[4].cv[0] = .5f; g.Slot(3, SRC_STEP_CV1, "SEQ TRANSPOSE", 1);
     g.Run(.02); const float a = g.e.voice_[g.e.part_[0].first + g.e.part_[0].last].note(); g.Run(.52); const float b = g.e.voice_[g.e.part_[0].first + g.e.part_[0].last].note();
     printf("  step 1 plays %.0f, step 5 with CV 1 at half %.0f\n", a, b); Check("a step's own CV moves that step", fabsf(a - 48) < .5f && fabsf(b - 60) < .5f); }

@@ -85,6 +85,7 @@ class Voice {
   void Fire(int layers) { fire_ |= layers; gate_ = true; quiet_ = 0; }      // the same without a new note, if it still sounds
   void NoteOff() { gate_ = false; }
   void Kill() { active_ = gate_ = false; }
+  void Own(const float* o) { own_pan_ = o[0]; own_tune_ = o[1]; own_octaves_ = 2 * o[2]; }      // PAN, TUNE and CUTOFF of this voice, before Render
   void Render(const float* p, const Shared& s, ToAnalog* out);
   void IdleModulators(const float* p, const Shared& s);    // keeps free-running modulators in step
 
@@ -106,6 +107,7 @@ class Voice {
   bool active_, gate_, trigger_;
   int fire_;                 // the layers that start in the next block
   float note_, target_, velocity_, detune_, random_, level_;
+  float own_pan_ = 0, own_tune_ = 0, own_octaves_ = 0;
   int quiet_;
   float drift_[2], drift_target_[2];
 

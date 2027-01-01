@@ -7,20 +7,20 @@ namespace xxl {
 
 const ParamInfo kParams[NUM_PARAMS] = {
 #define X(id, name, label, lo, hi, def, kind) { #id, name, label, lo, hi, def, kind },
-  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X) XXL_SEQ2(X) XXL_LAST_SLOTS(X) XXL_CHAIN(X) XXL_LFOS(X)
+  XXL_PARAMS(X) XXL_SHARED(X) XXL_PART(X) XXL_MATRIX(X) XXL_VOICE_EQ(X) XXL_MORE_SLOTS(X) XXL_SEQ2(X) XXL_LAST_SLOTS(X) XXL_CHAIN(X) XXL_LFOS(X) XXL_OWNS(X)
 #undef X
 };
 
 const Destination kDestinations[] = {
   { "OFF", -1, 0 },
-  { "A PITCH", OSC_A_FINE, 48 },
+  { "A FREQUENCY", OSC_A_FINE, 48 },
   { "A HARMONICS", OSC_A_HARMONICS, 1 },
   { "A TIMBRE", OSC_A_TIMBRE, 1 },
   { "A MORPH", OSC_A_MORPH, 1 },
   { "A LPG DECAY", OSC_A_DECAY, 1 },
   { "A FM DEPTH", OSC_A_FM, 1 },
   { "A SUB OUT", OSC_A_SUB, 1 },
-  { "B PITCH", OSC_B_FINE, 48 },
+  { "B FREQUENCY", OSC_B_FINE, 48 },
   { "B HARMONICS", OSC_B_HARMONICS, 1 },
   { "B TIMBRE", OSC_B_TIMBRE, 1 },
   { "B MORPH", OSC_B_MORPH, 1 },
@@ -31,24 +31,24 @@ const Destination kDestinations[] = {
   { "B LEVEL", MUL_B, 1 },
   { "RM LEVEL", MUL_AB, 1 },
   { "POST LEVEL", MUL_POST, 1 },
-  { "CUTOFF", FILTER_FREQ, 1 },
-  { "RESONANCE", FILTER_RESO, 1 },
+  { "FILTER FREQUENCY", FILTER_FREQ, 1 },
+  { "FILTER RESO", FILTER_RESO, 1 },
   { "DRIVE", FILTER_DRIVE, 1 },
   { "FOLD", FILTER_FOLD, 1 },
   { "FILTER MODE", FILTER_MODE, 1 },
   { "FILTER ENV", FILTER_ENV, 1 },
-  { "AMP LEVEL", AMP_LEVEL, 1 },
+  { "AMP OFFSET", AMP_LEVEL, 1 },
   { "AMP RESPONSE", AMP_RESPONSE, 1 },
   { "PAN", AMP_PAN, 1 },
-  { "GLIDE", VOICE_GLIDE, 1 },
-  { "MOD 1 RATE", MOD1_RATE, 1 },
+  { "PORTAMENTO", VOICE_GLIDE, 1 },
+  { "MOD 1 FREQUENCY", MOD1_RATE, 1 },
   { "MOD 1 SHAPE", MOD1_SHAPE, 1 },
   { "MOD 1 SLOPE", MOD1_SLOPE, 1 },
-  { "MOD 1 SMOOTH", MOD1_SMOOTH, 1 },
-  { "MOD 2 RATE", MOD2_RATE, 1 },
+  { "MOD 1 SMOOTHNESS", MOD1_SMOOTH, 1 },
+  { "MOD 2 FREQUENCY", MOD2_RATE, 1 },
   { "MOD 2 SHAPE", MOD2_SHAPE, 1 },
   { "MOD 2 SLOPE", MOD2_SLOPE, 1 },
-  { "MOD 2 SMOOTH", MOD2_SMOOTH, 1 },
+  { "MOD 2 SMOOTHNESS", MOD2_SMOOTH, 1 },
   { "ENV 1 SLIDER 1", ENV1_TIME1, 1 },
   { "ENV 1 SLIDER 2", ENV1_TIME2, 1 },
   { "ENV 1 SLIDER 3", ENV1_TIME3, 1 },
@@ -74,7 +74,7 @@ const Destination kDestinations[] = {
   // the sequencer of the part,
   { "SEQ TRANSPOSE", ALL_TRANSPOSE, 24 }, { "STEP LENGTH", ALL_LENGTH, 1 }, { "STEP VELOCITY", ALL_VELOCITY, 1 }, { "BRANCH CHANCE", ALL_CHANCE, 1 },
   { "KEYS CHANCE", KEYS_CHANCE, 1 }, { "SEQ LENGTH", SEQ_LENGTH, 15 }, { "SEQ RATE", SEQ_RATE, 9 }, { "SWING", SEQ_SWING, 1 },
-  { "RND SPREAD", RND_SPREAD, 1 }, { "RND BIAS", RND_BIAS, 1 }, { "RND STEPS", RND_STEPS, 1 }, { "RND JITTER", RND_JITTER, 1 },
+  { "SPREAD", RND_SPREAD, 1 }, { "BIAS", RND_BIAS, 1 }, { "RND STEPS", RND_STEPS, 1 }, { "RND JITTER", RND_JITTER, 1 },
   { "DEJA VU", RND_DEJAVU, 1 }, { "GATE BIAS", RND_GATE_BIAS, 1 }, { "GATE LENGTH", RND_WIDTH, 1 },
   { "MAP X", DRUM_X, 1 }, { "MAP Y", DRUM_Y, 1 }, { "CHAOS", DRUM_CHAOS, 1 }, { "FILL 1", DRUM_FILL1, 1 }, { "FILL 2", DRUM_FILL2, 1 }, { "FILL 3", DRUM_FILL3, 1 },
   { "PART LEVEL", PART_LEVEL, 1 }, { "DETUNE", VOICE_DETUNE, 1 },
@@ -86,8 +86,8 @@ const Destination kDestinations[] = {
   { "VOICE EQ LOW HZ", VEQ_LOW_F, 1 }, { "VOICE LO MID HZ", VEQ_LOMID_F, 1 }, { "VOICE HI MID HZ", VEQ_HIMID_F, 1 }, { "VOICE EQ HIGH HZ", VEQ_HIGH_F, 1 },
   { "MASTER LOW HZ", EQ_LOW_F, 1 }, { "MASTER LO MID HZ", EQ_LOMID_F, 1 }, { "MASTER HI MID HZ", EQ_HIMID_F, 1 }, { "MASTER HIGH HZ", EQ_HIGH_F, 1 },
   // what every note goes through
-  { "NOTE CHANCE", CHAIN_CHANCE, 1 }, { "NOTE RANDOM", CHAIN_RANDOM, 1 }, { "NOTE TIMING", CHAIN_TIMING, 1 }, { "FILL", SEQ_FILL, 1 },
-#define LFO(n) { "LFO " #n " RATE", LFO##n##_RATE, 1 }, { "LFO " #n " SHAPE", LFO##n##_SHAPE, 1 }, { "LFO " #n " SLOPE", LFO##n##_SLOPE, 1 }, { "LFO " #n " SMOOTH", LFO##n##_SMOOTH, 1 }
+  { "NOTE CHANCE", CHAIN_CHANCE, 1 }, { "NOTE RANDOM", CHAIN_RANDOM, 1 }, { "JITTER", CHAIN_TIMING, 1 }, { "FILL", SEQ_FILL, 1 },
+#define LFO(n) { "LFO " #n " FREQUENCY", LFO##n##_RATE, 1 }, { "LFO " #n " SHAPE", LFO##n##_SHAPE, 1 }, { "LFO " #n " SLOPE", LFO##n##_SLOPE, 1 }, { "LFO " #n " SMOOTHNESS", LFO##n##_SMOOTH, 1 }
   LFO(1), LFO(2), LFO(3), LFO(4),
 #undef LFO
 };
@@ -116,7 +116,8 @@ static const char* const kVoice[] = { "POLY", "UNISON", "MONO" };
 
 static const char* const kSeqMode[] = { "OFF", "STEPS", "RANDOM", "DRUMS" };
 static const char* const kDiv[] = { "1/1", "1/2", "1/4", "1/4 T", "1/8", "1/8 T", "3/32", "1/16", "1/16 T", "1/32" };
-static const float kDivBeats[] = { 4, 2, 1, 2.0f / 3, .5f, 1.0f / 3, .375f, .25f, 1.0f / 6, .125f };
+// From 10 on only for patterns: 1/1 dotted and triplet, 1/2 dotted and triplet, 1/4 dotted, 1/8 dotted, 1/32 dotted and triplet.
+static const float kDivBeats[kNumRates] = { 4, 2, 1, 2.0f / 3, .5f, 1.0f / 3, .375f, .25f, 1.0f / 6, .125f, 6, 8.0f / 3, 3, 4.0f / 3, 1.5f, .75f, .1875f, 1.0f / 12 };
 static const char* const kKeys[] = { "PLAY ALONG", "TRANSPOSE", "HOLD" };
 static const char* const kClock[] = { "HOST", "OWN" };
 static const char* const kGates[] = { "COIN", "CLUSTERS", "DRUMS", "TWO COINS", "DIVIDER", "3 STATES", "MARKOV" };
@@ -128,11 +129,12 @@ static const char* const kStepTrig[] = { "-", "SEED", "FREEZE", "SEED+FREEZE" };
 static const char* const kWhen[] = { "ALWAYS", "IF BRANCH", "IF NOT", "OFF" };
 static const char* const kNoteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
-bool IsPartParam(int p) { return p < FX_DENSITY || (p >= VOICE_MODE && p <= VOICE_WHEEL) || p >= PART_LEVEL; }
+bool IsPartParam(int p) { return p < FX_DENSITY || (p >= VOICE_MODE && p <= VOICE_WHEEL) || (p >= PART_LEVEL && p < VOICE1_PAN); }
 // What later versions added, each block with a set for every part.
 struct Block { int first, size; };
 static const Block kLate[] = { { SLOT1_SRC, kMatrixSize }, { VEQ_LOW_F, kVoiceEqSize }, { SLOT9_SRC, kMoreSize }, { SEQ_BRANCH, kSeq2Size }, { SLOT17_SRC, kLastSize }, { CHAIN_FOR, kChainSize }, { LFO1_RATE, kLfoSize } };
 int HostIndex(int part, int p) {
+  if (p >= VOICE1_PAN) return kNumHost - kOwnSize + p - VOICE1_PAN;
   if (p >= kNumMain) {
     int at = kNumMain + (kNumParts - 1) * kPartSize;
     for (const Block& b : kLate) { if (p < b.first + b.size) return at + (part > 0 ? part : 0) * b.size + p - b.first; at += kNumParts * b.size; }
@@ -144,6 +146,7 @@ int HostIndex(int part, int p) {
 }
 void FromHost(int i, int* part, int* p) {
   if (i < kNumMain) { *part = 0; *p = i; return; }
+  if (i >= kNumHost - kOwnSize) { *part = 0; *p = VOICE1_PAN + i - (kNumHost - kOwnSize); return; }
   i -= kNumMain;
   if (i >= (kNumParts - 1) * kPartSize) {
     i -= (kNumParts - 1) * kPartSize;
@@ -200,7 +203,7 @@ bool IsTime(int w, float draw, long round, bool out) {
   return (r < 0 ? r + of : r) == which - 1;
 }
 bool IsLockable(int p) {
-  return p >= 0 && (p <= FX_SEED || (p >= CHAIN_CHANCE && p != PART_MUTE && p != PATTERN) || (p > FX_SEED && p < EQ_ON) || p == VOICE_DETUNE || p == VOICE_GLIDE || (p >= VEQ_LOW && p <= VEQ_HIGH) || (p >= VEQ_LOW_F && p <= VEQ_HIMID_Q) || p == RND_SPREAD || p == RND_BIAS || p == RND_DEJAVU || p == RND_SCALE || (p >= DRUM_X && p <= DRUM_CHAOS) || p == SEQ_SWING);
+  return p >= 0 && (p <= FX_SEED || (p >= CHAIN_CHANCE && p < VOICE1_PAN && p != PART_MUTE && p != PATTERN) || (p > FX_SEED && p < EQ_ON) || p == VOICE_DETUNE || p == VOICE_GLIDE || (p >= VEQ_LOW && p <= VEQ_HIGH) || (p >= VEQ_LOW_F && p <= VEQ_HIMID_Q) || p == RND_SPREAD || p == RND_BIAS || p == RND_DEJAVU || p == RND_SCALE || (p >= DRUM_X && p <= DRUM_CHAOS) || p == SEQ_SWING);
 }
 float LockedValue(int p, float place) {
   const float lo = kParams[p].min, v = lo + (place < 0 ? 0 : place > 1 ? 1 : place) * (TopOf(p) - lo);
@@ -216,7 +219,7 @@ float EqHz(int band, float v) {
 float EqQ(float v) { return .5f * exp2f(v * 4.0f); }
 float SyncBeats(int s) { return kSyncBeats[s < 0 ? 0 : s > 11 ? 11 : s]; }
 
-float DivBeats(int d) { return kDivBeats[d < 0 ? 0 : d > 9 ? 9 : d]; }
+float DivBeats(int d) { return kDivBeats[d < 0 ? 0 : d >= kNumRates ? kNumRates - 1 : d]; }
 
 static void Hz(float f, char* t, size_t n) {
   if (f < 1000) snprintf(t, n, "%.0f Hz", f); else snprintf(t, n, "%.1f kHz", f * .001f);
@@ -232,6 +235,7 @@ void FormatParam(int index, float v, char* t, size_t n) {
     case K_UNI: snprintf(t, n, "%.0f %%", v * 100); break;
     case K_BIP: snprintf(t, n, "%+.0f %%", v * 100); break;
     case K_SEMI: snprintf(t, n, index == VOICE_BEND ? "%d st" : "%+d st", i); break;
+    case K_OCT: snprintf(t, n, "%+.2f oct", v * 2); break;
     case K_CENT: snprintf(t, n, "%+.0f ct", v * 100); break;
     case K_HZ: Hz(FilterHz(v), t, n); break;
     case K_TIME: { const float s = EnvSeconds(v);

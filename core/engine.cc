@@ -42,7 +42,7 @@ void Engine::Set(int i, float v) {
   FromHost(i, &part, &p);
   part_[part].params[p] = v;
   if (p >= SLOT1_SRC && p < CHAIN_FOR) part_[part].planned = false;
-  if (p >= CHAIN_FOR || (p >= SEQ_ROOT && p <= RND_RANGE)) SetChain(part);
+  if ((p >= CHAIN_FOR && p < VOICE1_PAN) || (p >= SEQ_ROOT && p <= RND_RANGE)) SetChain(part);
 }
 float Engine::Get(int i) const {
   int part, p;
@@ -522,6 +522,7 @@ void Engine::Render(float* left, float* right) {
     const Locks& own = !IsKey(key_[v]) ? lock_[v] : p.live;
     float knob[kMaxLocks];
     for (int i = 0; i < own.count; ++i) if (IsVoices(own.at[i].param)) { knob[i] = p.params[own.at[i].param]; p.params[own.at[i].param] = own.at[i].value; }
+    voice_[v].Own(params + VOICE1_PAN + v * kOwnStride);
     voice_[v].Render(p.params, p.shared, &x);
     for (int i = 0; i < own.count; ++i) if (IsVoices(own.at[i].param)) p.params[own.at[i].param] = knob[i];
     analog_[v].Process(x, l, r);
