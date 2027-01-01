@@ -6,9 +6,8 @@ s=open(src).read()
 # All lights off: the plugin draws them. Buttons keep their plain colour.
 s=s.replace('def led(x, y, col=\'#fff\', name=\'\', r=1.0):','def led(x, y, col=\'#fff\', name=\'\', r=1.0):\n    col=\'#fff\'')
 # The slots of the depth knobs, and the lamps of the still picture.
-for a,b in(('fill="{SL[k]}" stroke="{INK if i == sel else "#7b858a"}" stroke-width="{.34 if i == sel else .2}"','fill="#fff" stroke="#7b858a" stroke-width=".2"'),('r="{.98 if i == sel else .72}"','r=".72"'),
-  ('fill="{SL[c]}" stroke="{INK if i == 0 else chr(35)+chr(55)*6}" stroke-width="{.34 if i == 0 else .2}"','fill="#fff" stroke="#7b858a" stroke-width=".2"'),('r="{.98 if i == 0 else .72}"','r=".72"'),
-  ("for n, c in (('layer all', '#ffb04d'), ('bar 1', '#ffb04d'), ('play', LTEAL)): add(lamp(n, c))","")): assert a in s,a; s=s.replace(a,b)
+for a,b in(('r="{1.2 if i == sel else 1.05}" fill="{c if i == sel or not k else pale(c)}" stroke="{INK if i == sel else c if k else "#a9b1b5"}" stroke-width="{.3 if i == sel else .2}"','r="1.05" fill="#c3c9cc" stroke="#a9b1b5" stroke-width=".2"'),
+  ("for n, c in (('layer all', '#ffb04d'), ('bar 1', '#ffb04d'), ('play', LTEAL), ('notes from', LTEAL)): add(lamp(n, c))","")): assert a in s,a; s=s.replace(a,b)
 # In the plugin the small things are larger than on the plate, where a finger and a part's body set the limits. Only their size
 # changes: every control keeps its place. What is smaller than the rest has a neighbour that is close.
 def big(a,b):
@@ -20,7 +19,6 @@ import inspect
 big("def tact(x, y, name):","import re\n"+inspect.getsource(tact_r)+inspect.getsource(led_r)+"def tact(x, y, name):")
 big('r="2.3" fill="#2b3034"','r="{tact_r(name)}" fill="#2b3034"')
 big("def led(x, y, col=\'#fff\', name=\'\', r=1.0):\n    col=\'#fff\'","def led(x, y, col=\'#fff\', name=\'\', r=1.0):\n    col=\'#fff\'; r=led_r(name,r)")
-s=s.replace('r=".72"','r="1"')
 big("text(x+(2.9 if side else 3.3), y+(1.25 if side else .8), 'SLOT', 1.5 if side else 1.9,","text(x+(3.15 if side else 3.85), y+(1.35 if side else .85), 'SLOT', 1.75 if side else 2.1,")
 big("text(cx+3.6, y+.85, 'SOURCE', 2.2,","text(cx+4, y+.95, 'SOURCE', 2.45,")
 big("text(mx(x+16.5)-6.3, SB+.85, 'SOURCE', 1.9,","text(mx(x+16.5)-6.3, SB+.85, 'SOURCE', 2,")

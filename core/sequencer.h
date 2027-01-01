@@ -16,7 +16,9 @@ struct Conductor {
   virtual ~Conductor() {}
   // Step `step` of the pattern is being prepared. From here to SeqPrepared the knobs are as this step has them.
   // round: how many times the pattern has gone round.
-  virtual void SeqPrepare(int part, const PartPattern& pattern, int step, long round) = 0;
+  // Returns what it can still fire, T_AMP and so on, or -1 if all it has are one-shots that have fired: then it is as if empty.
+  virtual int SeqPrepare(int part, const PartPattern& pattern, int step, long round) = 0;
+  virtual void SeqFired(int part, const PartPattern& pattern, int step) = 0;      // it plays: its one-shots are used
   virtual float SeqDraw(int part, int n) = 0;              // 0..1, for the step that is being prepared
   virtual bool SeqTime(int part, int when, int n) = 0;     // does it happen? n: number of the draw
   // early: how long until the note is due. length: in quarter notes, negative = until the next note. layers: T_AMP >> 1 and so on.
@@ -58,7 +60,7 @@ class Sequencer {
   double expected_, size_;
   long entered_, prepared_;
   // of the step that is prepared
-  int fire_; double length_; bool taken_; float next_random_; Arp next_arp_;
+  int fire_; double length_; bool taken_, skipped_; float next_random_; Arp next_arp_;
   Arp step_arp_, key_arp_;
   float random_, random_before_, source_[kNumSeqSources];
   DrumMap drums_;

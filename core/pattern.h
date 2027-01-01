@@ -11,6 +11,9 @@ namespace xxl {
 const int kNumPatterns = 16, kMaxSteps = 64, kMaxPatternLocks = 256;
 const float kTie = -1;                     // as a length: until the next note
 enum { T_NOTE = 1, T_AMP = 2, T_FILTER = 4, T_MOD = 8, T_ALL = 15 };      // what a step fires
+// A one-shot fires once, and then not again until it is armed: the same three bits again, kOnce places up. Which ones have
+// fired is kept by the engine and not saved.
+enum { kOnce = 3, T_TRIGS = T_AMP | T_FILTER | T_MOD, T_ONCE = T_TRIGS << kOnce, T_EVERYTHING = T_ALL | T_ONCE };
 
 struct PatternStep {
   unsigned char bits = 0, when = W_ALWAYS;

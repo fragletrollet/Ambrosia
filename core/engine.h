@@ -24,6 +24,11 @@ class Engine : private Conductor {
   float* params(int part) { part_[part].planned = false; return part_[part].params; }      // ask again for every change
   // The steps, for the sequencer. They may be changed between two blocks of sound. Which pattern plays: PATTERN of part 1.
   PartPattern& pattern(int pattern, int part) { return bank_[pattern * kNumParts + part]; }
+  // Another pattern in place of an old one. One-shots that are new are armed, and the others stay as they are.
+  void SetPattern(int pattern, int part, const PartPattern& p);
+  void Arm(int pattern, int part, int first, int count);      // the one-shots of these steps
+  void ArmAll() { std::fill(used_.begin(), used_.end(), (unsigned char)0); }
+  int used(int pattern, int part, int step) const { return used_[(pattern * kNumParts + part) * kMaxSteps + step]; }      // T_AMP and so on: one-shots that have fired
   int playing_pattern() const { return now_; }
   void Midi(const uint8_t* data, int size);
   // The song position of the music program. valid = false: there is none, the sequencer uses its own clock.
@@ -73,7 +78,9 @@ class Engine : private Conductor {
     Chain chain; ChainKnobs knobs; Out out;        // what the notes go through, with modulation and the values of the step
     Locks early[kEarly + 1]; int next_early;       // what the notes that still wait get from their step. The last place is for the arpeggiator
   };
-  void SeqPrepare(int part, const PartPattern& pattern, int step, long round) override;
+  int SeqPrepare(int part, const PartPattern& pattern, int step, long round) override;
+  void SeqFired(int part, const PartPattern& pattern, int step) override;
+  unsigned char& Used(const PartPattern& p, int step) { return used_[(&p - &bank_[0]) * kMaxSteps + step]; }
   float SeqDraw(int part, int n) override { return part_[part].chain.draw(Chain::SEQ, n); }
   bool SeqTime(int part, int when, int n) override;
   void SeqNote(int part, float pitch, float velocity, double size, double early, double length, int layers) override;
@@ -115,6 +122,7 @@ class Engine : private Conductor {
   bool held_[kNumVoices];         // released, but the pedal is down
   double fired_[kNumVoices];      // a layer without a note holds a voice that was let go for this long
   uint32_t age_[kNumVoices], clock_, arp_seed_;
+  std::vector<unsigned char> used_;
   std::vector<PartPattern> bank_; int now_, next_; double change_;      // the pattern that plays, and the one that takes over at `change_` quarter notes
   long round_;                    // of the step being prepared
   double free_beats_;             // time for the arpeggiator while the song stands still

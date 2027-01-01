@@ -1,4 +1,4 @@
-// The digital half of one XXL voice, as it would run on a voice card's Pico 2:
+// The digital half of one voice, as it would run on a voice card:
 // two Plaits oscillators, multiplication at double rate, EQ, envelopes, modulators,
 // the Streams functions and the control values for the analog half.
 // 48 kHz, blocks of 12 samples, no memory allocation and no plugin code.
@@ -53,7 +53,7 @@ struct Shared {
   const float* audio_in = nullptr;   // kBlock samples, +/-1, for SRC_AUDIO_IN. Null: silence.
 };
 
-// Everything that leaves the Pico: audio converter, multiplier converter and control voltages.
+// Everything that leaves the processor: audio converter, multiplier converter and control voltages.
 struct ToAnalog {
   float audio[kBlock];   // +/-1 = full scale
   float post[kBlock];    // four-quadrant multiplier, -1..1

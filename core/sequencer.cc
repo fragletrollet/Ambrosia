@@ -53,19 +53,23 @@ void Sequencer::Prepare(const float* p, const StepOffsets& add, const PartPatter
   float* const cv = source_ + SRC_STEP_CV1 - SRC_STEP_CV1, *const cv2 = source_ + SRC_STEP_CV2 - SRC_STEP_CV1;
   const float before = *cv, before2 = *cv2;
   *cv = s.cv[0]; *cv2 = s.cv[1];
-  out->SeqPrepare(part_, pattern, step, Round(n, pattern.length));
+  const int armed = out->SeqPrepare(part_, pattern, step, Round(n, pattern.length));
+  skipped_ = armed < 0;
+  if (skipped_) { *cv = before; *cv2 = before2; }
   next_random_ = 2 * out->SeqDraw(part_, 0) - 1;
   const double swing = p[SEQ_SWING], length = (Begin(n + 1, swing) - Begin(n, swing)) * size_;
   // Notes that wait are counted down in this very block already.
   auto Wait = [&](double t) { return t > 0 ? t + span : 0.0; };
   const bool silent = int(p[SEQ_KEYS]) == 2 && !keys.count;
-  if (s.bits) {
+  if (skipped_) {}
+  else if (s.bits) {
     const bool play = out->SeqTime(part_, s.when, DRAW_WHEN);
     taken_ = play && s.when;
-    const int layers = s.bits >> 1;
+    const int layers = armed >> 1;
     // Shorter than a step is a part of this step, also with swing.
     const double l = s.length == kTie ? -1 : std::max(.05, double(s.length + add.length)), time = l < 0 ? -1 : l <= 1 ? l * length : l * size_;
     length_ = l < 0 ? length : time;
+    if (play && !(s.bits & T_NOTE && silent)) out->SeqFired(part_, pattern, step);
     if (play && !(s.bits & T_NOTE)) fire_ = layers;
     if (play && (s.bits & T_NOTE) && !silent) {
       const float base = Base(p, add, keys, out), velocity = Limit(s.velocity + add.velocity, .01f, 1);
@@ -102,14 +106,14 @@ void Sequencer::Prepare(const float* p, const StepOffsets& add, const PartPatter
 void Sequencer::Enter(const PartPattern& pattern, long n, double at, bool play, Conductor* out) {
   const int step = Mod(n, pattern.length);
   entered_ = n;
-  source_[SRC_STEP_CV1 - SRC_STEP_CV1] = pattern.step[step].cv[0];
-  source_[SRC_STEP_CV2 - SRC_STEP_CV1] = pattern.step[step].cv[1];
+  const bool skipped = play && skipped_;
+  if (!skipped) { source_[SRC_STEP_CV1 - SRC_STEP_CV1] = pattern.step[step].cv[0]; source_[SRC_STEP_CV2 - SRC_STEP_CV1] = pattern.step[step].cv[1]; }
   if (!play) return;
   random_before_ = random_; random_ = next_random_;
   source_[SRC_SEQ_RANDOM - SRC_STEP_CV1] = random_;
   source_[SRC_BRANCH - SRC_STEP_CV1] = taken_;
   if (next_arp_.on) { step_arp_ = next_arp_; step_arp_.next = at; step_arp_.end += at; next_arp_.on = false; }
-  else if (pattern.step[step].bits & T_NOTE) step_arp_.on = false;
+  else if (!skipped && pattern.step[step].bits & T_NOTE) step_arp_.on = false;
   out->SeqEnter(part_, step, fire_, length_);
 }
 

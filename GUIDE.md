@@ -5,7 +5,7 @@ It is built on open-source code by Emilie Gillet. It is not a Mutable Instrument
 Source code: https://github.com/fragletrollet/Ambrosia
 
 ## Install on Windows (64 bit)
-1. Unzip `Ambrosia-0.12.0-windows.zip`.
+1. Unzip `Ambrosia-0.12.1-windows.zip`.
 2. Copy the whole folder `Ambrosia.vst3` to `C:\Program Files\Common Files\VST3`.
 3. Rescan plugins in your music program. It is listed as **Ambrosia**, maker Unknown Cause.
 
@@ -13,7 +13,7 @@ Source code: https://github.com/fragletrollet/Ambrosia
 
 ## Install on a Mac (macOS 11 or newer, Intel and Apple silicon)
 **The easy way: the installer**
-1. Close your music program and double-click `Ambrosia-0.12.0-mac-installer.pkg`. The file is not signed with a paid Apple certificate, so macOS stops it. Click Done.
+1. Close your music program and double-click `Ambrosia-0.12.1-mac-installer.pkg`. The file is not signed with a paid Apple certificate, so macOS stops it. Click Done.
 2. Open System Settings > Privacy & Security, scroll down, and click Open Anyway beside the name of the file. Confirm with your password.
 3. The installer opens. Click through it. Customize lets you leave out the VST3, the Audio Unit or the program.
 4. Start the music program. If Ambrosia isn't there, rescan the plugins.
@@ -21,7 +21,7 @@ Source code: https://github.com/fragletrollet/Ambrosia
 Everything goes into your own home folder, and nothing more needs to be unblocked. The program without a host is in `Applications` in your home folder.
 
 **By hand: the zip**
-1. Unzip `Ambrosia-0.12.0-mac.zip`.
+1. Unzip `Ambrosia-0.12.1-mac.zip`.
 2. In Finder choose Go > Go to Folder and type `~/Library/Audio/Plug-Ins`.
 3. Copy `Ambrosia.vst3` to the folder `VST3`, and `Ambrosia.component` to `Components` (Logic and GarageBand use that one).
 4. The files are not signed by Apple, so macOS blocks them. Open Terminal and paste this line:
@@ -50,7 +50,7 @@ Think of a cable with an attenuverter: a source goes in, the knob sets how much,
 - **SOURCE**: click it in a section. Its light goes on, and the depth knobs now choose the source instead. Touch another section to get the normal knobs back.
   ENVELOPE 1 to 3, MOD 1, MOD 2 and LFO 1 to 4 then pick themselves for the input you touched last.
 - **EFFECTS and EQ**: with SOURCE on, a knob chooses its source. Drag it with the right mouse button (or hold Ctrl) for how much.
-- Colours: teal = envelope, pink = modulator, blue = LFO, amber = velocity, key, wheel, pressure, follower, random, the sequencer or an oscillator, white = nothing.
+- Colours: teal = envelope, pink = modulator, blue = LFO, amber = velocity, key, wheel, pressure, follower, random, the sequencer or an oscillator, grey = nothing. A full light with a dark rim is the slot the knob has now, and a faint one is another slot in use. The names of the sources on the panel have the same colours.
 - **MOD 1, MOD 2, LFO 1 to 4** choose whose knobs the MODULATOR section shows. MOD 1 and 2 exist in every voice, the LFOs once for each part, and they always run.
 - When you touch a knob, the display also shows what moves it, such as `TIMBRE 50 % < ENV 2`.
 - The effects and the MASTER EQ exist once for all voices. They follow the voice that started last.
@@ -138,8 +138,11 @@ Think of a patch: steps and FILL go into the ARP, then CHANCE, RANDOM and TIMING
 - **A held step** on the display: note, velocity, length, WHEN; PAGE: three more notes for a chord, and early / late.
   Turn a knob, and you can also set how far this step's value may stray, and when it counts. PAGE goes back.
 - **WHEN**: always, a chance, or in which round, such as `1:4`. The same list is used everywhere.
-- **TRIG SELECT**: what a step triggers. ALL is a normal note. AMP = envelope 1, FILTER = envelope 2, MOD = envelope 3 and the modulators.
-  A note step with AMP taken away changes the pitch without a new attack.
+- **TRIG SELECT**: what a click on a step sets: AMP = envelope 1, FILTER = envelope 2, MOD = envelope 3 and the modulators, ALL = a note with all three.
+  It is always one sequence, and the colors are those of the Monomachine. Red: the step has the trigger you have chosen. Green: it has only something else. With ALL, red is a whole step and green one where something is missing.
+  Each click on a step goes one further: on (red), one-shot (yellow), off. AMP, FILTER and MOD change only their own trigger. A step that is off is empty, but clicking on brings back its note and values until you click another step.
+- **One-shots** (yellow) play once, and then go between yellow and red. STOP while the sequencer is stopped arms them all again.
+- **Help line**: the bottom of the display says in a few words what you have just touched, such as what a click on a step does. It only comes when you touch something that it explains.
 - **REC**: stopped, every chord you play fills the next step. Playing, notes land on the step that is on, and knobs you turn are written too.
 - **ARP**: walks through the keys you hold, or the chord of a step.
 - **PATTERN**: 16 patterns, each for all eight parts. Click one on the display. While playing, it changes when part 1 starts over.

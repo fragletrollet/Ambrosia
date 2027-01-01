@@ -22,6 +22,7 @@
 #include "core/pattern.h"
 #include "core/preset_file.h"
 #include "core/presets.h"
+#include "plugin/help.h"
 #include "plugin/library.h"
 #include "plugin/res/layout.h"
 
@@ -36,7 +37,7 @@ using namespace xxl;
 
 template <class T, int N> constexpr int Count(const T (&)[N]) { return N; }
 
-static const Color kOrange(240, 120, 0), kTeal(0, 165, 173), kPink(224, 48, 106), kAmber(240, 160, 32), kBlue(60, 111, 224), kWarm(255, 176, 77), kRed(255, 42, 42);
+static const Color kOrange(240, 120, 0), kTeal(0, 165, 173), kPink(224, 48, 106), kAmber(240, 160, 32), kBlue(60, 111, 224), kWarm(255, 176, 77), kRed(255, 42, 42), kGreen(31, 168, 80), kYellow(255, 205, 0);
 
 // The display: one colour on matte black, in three strengths like a real screen of this kind.
 static const int kScreen[3] = { 255, 214, 30 };         // yellow, as in the panel drawing. White: { 240, 243, 245 }
@@ -192,6 +193,7 @@ class XxlUi : public UI {
     else if (o == 0) sounding_ = n;
     else if (o <= kNumParts) position_[o - 1] = n;
     else if (o == 1 + kNumParts) pressed_ = n;
+    else if (o >= 2 + kNumParts + 8) used_[std::min(o - 10 - kNumParts, int(kUsedWords) - 1)] = n;
     else { if (n && n != event_[(o - 2 - kNumParts) % 8]) { event_[(o - 2 - kNumParts) % 8] = n; events_.push_back(n); } return; }      // in uiIdle, when all of them are here
     repaint();
   }
@@ -249,7 +251,7 @@ class XxlUi : public UI {
       const char* n = panel::kCaps[i].name;
       if (!strncmp(n, "step ", 5)) StepCap(i, atoi(n + 5) - 1);
       auto Is = [&](const char* name) { return !strcmp(n, name); };
-      if (!strncmp(n, "layer ", 6) && LayerOf(n) == layer_) Cap(i, kWarm);
+      if (!strncmp(n, "layer ", 6)) { if (!layer_ || LayerOf(n) == layer_) Cap(i, kRed); }
       if (!strncmp(n, "bar ", 4)) BarCap(i, atoi(n + 4) - 1);
       if (!strncmp(n, "part ", 5)) PartCap(i, atoi(n + 5) - 1);
       const bool held = hold_ >= 0;
@@ -271,18 +273,34 @@ class XxlUi : public UI {
 
   void Dot(int i, float dy, Color c) { beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y + dy, 1.5f); fillColor(c); fill(); }
   static int LayerOf(const char* n) { return n[6] == 'a' ? n[7] == 'l' ? 0 : 1 : n[6] == 'f' ? 2 : 3; }
-  // Bright: this step fires the layer that is chosen under TRIG SELECT. Pale: only other layers. Blinking: it has values of its own.
+  // One sequence, in the colors of a Monomachine, and one-shots as on an Octatrack. Red: the step has the trigger that is
+  // chosen under TRIG SELECT. Yellow: it has it as a one-shot. Green: it has only something else. With ALL: red or yellow for
+  // a whole step, green for everything in between. A one-shot that has played goes between yellow and red.
+  enum Look { DARK, GREEN, RED, YELLOW };
+  Look LookOf(int step) const {
+    const PartPattern& p = Pat();
+    const PatternStep& q = p.step[step];
+    const int once = q.bits >> kOnce & T_TRIGS, t = layer_ ? 1 << layer_ : int(T_ALL);
+    if (!q.bits && !p.HasLocks(step) && q.cv[0] == 0 && q.cv[1] == 0) return DARK;
+    if ((q.bits & t) != t) return GREEN;
+    if (!(once & t)) return RED;
+    if ((once & t) != (t & T_TRIGS)) return GREEN;
+    return Used(step) & t && slow_ ? RED : YELLOW;
+  }
+  static Color Faint(Color c, float part) { return Color(c, Color(231, 234, 235), 1 - part); }
+  // Blinking: the step has values of its own.
   void StepCap(int i, int n) {
     const PartPattern& p = Pat();
     const int step = bar_ * 16 + n;
-    const PatternStep& q = p.step[step];
     if (step >= p.length) Cap(i, Color(205, 208, 211));
-    const bool mine = q.bits & (layer_ ? 1 << layer_ : T_NOTE), locks = p.HasLocks(step);
-    if (q.bits && !(locks && blink_)) Cap(i, mine ? kOrange : Color(250, 214, 170));
-    if (locks && !q.bits) Dot(i, 0, blink_ ? Color(250, 214, 170) : kOrange);
-    if (step == position_[value_.part] - 1) { beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y, 2.2f); fillColor(kTeal); fill(); }
     const bool held = holds_.count(step) > 0, next = rec_ && step == step_ && !position_[value_.part];
-    if (held || next) { beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y, 5.0f); strokeWidth(1.1f); strokeColor(held ? kPink : kRed); stroke(); }
+    const Look look = LookOf(step);
+    if (look != DARK && !(p.HasLocks(step) && !held && blink_)) Cap(i, look == GREEN ? kGreen : look == RED ? kRed : kYellow);
+    if (step == position_[value_.part] - 1) {
+      beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y, 2.5f); fillColor(Color(255, 255, 255)); fill();
+      beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y, 1.9f); fillColor(kTeal); fill();
+    }
+    if (held || next) { beginPath(); circle(panel::kCaps[i].x, panel::kCaps[i].y, 5.0f); strokeWidth(1.1f); strokeColor(held ? Color(25, 29, 32) : kRed); stroke(); }
   }
   void BarCap(int i, int n) {
     if (n * 16 >= Pat().length) Cap(i, n == bar_ ? Color(225, 205, 175) : Color(205, 208, 211)); else if (n == bar_) Cap(i, kWarm);
@@ -302,14 +320,14 @@ class XxlUi : public UI {
       const Color* c = NULL;
       const Section at = SourceSection(n);
       if (at != NUM_SECTIONS) { if (patch_ && section_ == at) c = &kTeal; }
-      else if (int slot = SlotLight(n)) {              // teal: envelope, pink: modulator, blue: LFO, amber: played or heard. Larger with a rim: the slot the knob has now
+      else if (int slot = SlotLight(n)) {              // teal: envelope, pink: modulator, blue: LFO, amber: played or heard. Full with a dark rim: the slot the knob has now. Faint: also in use
         const int k = (slot - 1) / 4, j = (slot - 1) % 4;
         const Ref r = RefOf(k, j);
         c = r.source < 0 ? NULL : SourceColour(int(See(r.source)));
         const bool on = sel_[k] == j;
         if (!on && !c) continue;
-        beginPath(); circle(s.x, s.y, on ? 1.2f : 1.05f); fillColor(c ? *c : Color(255, 255, 255)); fill();
-        if (on) { strokeWidth(.36f); strokeColor(Color(32, 37, 41)); stroke(); }
+        beginPath(); circle(s.x, s.y, on ? 1.2f : 1.05f); fillColor(!c ? Color(195, 201, 204) : on ? *c : Faint(*c, .38f)); fill();
+        strokeWidth(on ? .3f : .2f); strokeColor(on ? Color(29, 33, 36) : *c); stroke();
         continue;
       }
       else if (const int d = KnobLight(n)) { const int slot = SlotOf(d); if (slot >= 0) c = SourceColour(int(value_[SlotParam(slot)])); }
@@ -394,9 +412,10 @@ class XxlUi : public UI {
       char v[32], l[32];
       Describe(p, l, v);
       const float x = panel::kKnobs[i].x;
-      Text(x, 128.3f + y, l, 2.4f, kDim, ALIGN_CENTER, "600");
-      Text(x, 133.8f + y, v, strlen(v) > 9 ? 2.6f : 3.3f, kText, ALIGN_CENTER, "600");
+      Text(x, 127.1f + y, l, 2.4f, kDim, ALIGN_CENTER, "600");
+      Text(x, 132.1f + y, v, strlen(v) > 9 ? 2.6f : 3.3f, kText, ALIGN_CENTER, "600");
     }
+    HelpLine(y);
   }
 
   void PatchDisplay(float x0, float x1, float y) {
@@ -411,14 +430,15 @@ class XxlUi : public UI {
     Text(x0, 121.4f + y, left, 3.2f, kText, ALIGN_LEFT, "600");
     Text(x1, 121.4f + y, right, 3.2f, kText, ALIGN_RIGHT, "600");
     beginPath(); rect(x0, 123.5f + y, 73, .2f); fillColor(kLine); fill();
+    HelpLine(y);
     if (const int d = Touched()) {         // any other knob: what moves it, and how much
       const int slot = SlotOf(d);
       const float* const x = display_x_;
       FormatParam(SLOT1_SRC, slot < 0 ? 0 : value_[SlotParam(slot)], v, 32);
-      Text(x[0], 128.3f + y, "KNOB", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[0], 133.8f + y, kDestinations[d].name, strlen(kDestinations[d].name) > 9 ? 2.2f : 3.0f, kText, ALIGN_CENTER, "600");
-      Text(x[1], 128.3f + y, "MOVED BY", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[1], 133.8f + y, slot < 0 ? "-" : v, strlen(v) > 9 ? 2.2f : 3.0f, kText, ALIGN_CENTER, "600");
+      Text(x[0], 127.1f + y, "KNOB", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[0], 132.1f + y, kDestinations[d].name, strlen(kDestinations[d].name) > 9 ? 2.2f : 3.0f, kText, ALIGN_CENTER, "600");
+      Text(x[1], 127.1f + y, "MOVED BY", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[1], 132.1f + y, slot < 0 ? "-" : v, strlen(v) > 9 ? 2.2f : 3.0f, kText, ALIGN_CENTER, "600");
       FormatParam(SLOT1_AMT, slot < 0 ? 0 : value_[SlotParam(slot) + 2], v, 32);
-      Text(x[3], 128.3f + y, "HOW MUCH", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[3], 133.8f + y, slot < 0 ? "-" : v, 3.0f, kText, ALIGN_CENTER, "600");
+      Text(x[3], 127.1f + y, "HOW MUCH", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[3], 132.1f + y, slot < 0 ? "-" : v, 3.0f, kText, ALIGN_CENTER, "600");
       return;
     }
     if (!Nth(section_, 0)) { Text(.5f * (x0 + x1), 131.0f + y, "TURN A KNOB TO PICK WHAT MOVES IT", 3.0f, kText, ALIGN_CENTER, "600"); return; }
@@ -431,8 +451,8 @@ class XxlUi : public UI {
       char l[32]; if (slot) snprintf(l, sizeof(l), "%s, SLOT %d", k->label, slot + 1); else snprintf(l, sizeof(l), "%s", k->label);
       const Ref r = RefOf(int(k - kCables), slot);
       if (r.source < 0) snprintf(v, sizeof(v), "-"); else FormatParam(r.source, value_[r.source], v, 32);
-      Text(panel::kKnobs[i].x, 128.3f + y, l, 2.4f, p == shown_ ? kText : kDim, ALIGN_CENTER, "600");
-      Text(panel::kKnobs[i].x, 133.8f + y, v, strlen(v) > 9 ? 2.6f : 3.3f, kText, ALIGN_CENTER, "600");
+      Text(panel::kKnobs[i].x, 127.1f + y, l, 2.4f, p == shown_ ? kText : kDim, ALIGN_CENTER, "600");
+      Text(panel::kKnobs[i].x, 132.1f + y, v, strlen(v) > 9 ? 2.6f : 3.3f, kText, ALIGN_CENTER, "600");
     }
   }
 
@@ -808,14 +828,64 @@ class XxlUi : public UI {
   template <class F> void Change(F f) { auto p = std::make_shared<PartPattern>(Pat()); f(*p); Store(Chosen(), value_.part, p); }
   template <class F> void ChangeHeld(F f) { Change([&](PartPattern& p) { for (int step : holds_) f(p, step); }); }
 
-  // A click on a step: it gets, or loses, what is chosen under TRIG SELECT.
+  // A click on a step: off, normal, one-shot and off again, for what is chosen under TRIG SELECT. A step that goes off is
+  // empty, but clicking on brings back what it had, until another step is clicked or the panel shows something else.
+  struct Off { int place = NONE, step = NONE; PatternStep was; std::vector<PatternLock> locks; };
+  int Place() const { return (Chosen() * kNumParts + value_.part) * 4 + bar_; }
   void ToggleStep(int step) {
     if (step >= Pat().length) { Say("THE PATTERN IS SHORTER: TURN LENGTH"); return; }
+    if (off_.step != step || off_.place != Place()) off_.step = NONE;
+    int text = help::NORMAL;
     Change([&](PartPattern& p) {
-      unsigned char& bits = p.step[step].bits;
-      if (layer_) bits ^= 1 << layer_; else bits = bits & T_NOTE ? 0 : T_ALL;
+      PatternStep& q = p.step[step];
+      auto Empty = [&] { return !q.bits && !p.HasLocks(step) && q.cv[0] == 0 && q.cv[1] == 0; };
+      if (off_.step == step && Empty()) { q = off_.was; q.bits = 0; for (const PatternLock& l : off_.locks) p.Put(l); }
+      off_.step = NONE;
+      const PatternStep was = q;
+      const int t = layer_ ? 1 << layer_ : int(T_ALL), once = (t & T_TRIGS) << kOnce;
+      if ((q.bits & t) != t || (q.bits & once && (q.bits & once) != once)) q.bits = (unsigned char)((q.bits | t) & ~once);
+      else if (!(q.bits & once)) { q.bits |= once; text = help::ONCE; }
+      else {
+        q.bits &= ~(t | once); text = help::OFF;
+        if (layer_ && !Empty()) return;
+        off_.place = Place(); off_.step = step; off_.was = was; off_.locks.clear();
+        for (int i = 0; i < p.num_locks; ++i) if (p.lock[i].step == step) off_.locks.push_back(p.lock[i]);
+        Wipe(p, step, 1);
+      }
     });
+    Explain(text, step + 1, LayerName());
     step_ = step;
+  }
+  const char* LayerName() const { static const char* const names[4] = { "ALL", "AMP", "FILTER", "MOD" }; return names[layer_]; }
+  // To the engine, see Message in plugin.cc. The number makes every message another one.
+  void Tell(const char* what) { char t[64]; snprintf(t, sizeof(t), "%d %s", ++told_, what); setState("panel", t); }
+  void Arm(int first, int count) { char t[48]; snprintf(t, sizeof(t), "arm %d %d %d %d", Chosen(), value_.part, first, count); Tell(t); }
+  // The one-shots of a step that have played: T_AMP and so on.
+  int Used(int step) const {
+    if (used_[kUsedWords - 1] >> 3 != (value_.part | Chosen() << 3)) return 0;
+    return (used_[step / 7] >> 3 * (step % 7) & 7) << 1;
+  }
+  bool AnyUsed() const { for (int i = 0; i < Pat().length; ++i) if (Pat().step[i].bits >> kOnce & Used(i)) return true; return false; }
+  void Stop() {
+    bool runs = false; for (int n : position_) runs |= n > 0;
+    const bool arm = value_[SEQ_PLAY] < .5f || !runs;
+    SetHost(SEQ_PLAY, 0); rec_ = false;
+    if (!arm) { if (AnyUsed()) Explain(help::PLAYED); return; }
+    Tell("arm");
+    for (const auto& row : bank_.at) for (const auto& p : row) if (p) for (const PatternStep& q : p->step) if (q.bits & T_ONCE) { Explain(help::ARMED); return; }
+  }
+
+  // ---- the help line ----
+  void Explain(int text, ...) { va_list a; va_start(a, text); vsnprintf(help_, sizeof(help_), help::kTexts[text], a); va_end(a); }
+  void HelpLine(float y) const {
+    char t[64] = ""; const char* s = help_;
+    if (!*s) {
+      if (hold_ >= 0) { snprintf(t, sizeof(t), help::kTexts[holds_.size() > 1 ? help::HOLDS : help::HOLD], hold_ + 1); s = t; }
+      else if (patch_) s = help::kTexts[help::SOURCE];
+      else if (section_ == S_RANDOM) s = help::kTexts[help::RANDOM];
+      else if (section_ == S_LENGTH) s = help::kTexts[help::LENGTH];
+    }
+    if (*s) const_cast<XxlUi*>(this)->Text(panel::kDisplayX, 136.1f + y, s, 2.4f, Shade(.85f), ALIGN_CENTER, "600");
   }
 
   // ---- keys that are played: REC, or a step that is held ----
@@ -1012,7 +1082,7 @@ class XxlUi : public UI {
   void Paste() {
     const int kind = copied_.kind, to = What();
     if (!kind) { Say("NOTHING COPIED YET"); return; }
-    if (kind == C_PATTERN) { for (int k = 0; k < kNumParts; ++k) Store(Chosen(), k, copied_.all[k]); Say("THE PATTERN IS PASTED"); return; }
+    if (kind == C_PATTERN) { for (int k = 0; k < kNumParts; ++k) { Store(Chosen(), k, copied_.all[k]); char t[48]; snprintf(t, sizeof(t), "arm %d %d 0 %d", Chosen(), k, int(kMaxSteps)); Tell(t); } Say("THE PATTERN IS PASTED"); return; }
     if (kind != to) { Say(kind == C_STEP ? "A STEP IS COPIED: CLICK THE NUMBER OF ONE" : "A BAR IS COPIED: CHOOSE ONE"); return; }
     bool room = true;
     auto Put = [&](PartPattern& p, int first) {
@@ -1021,7 +1091,7 @@ class XxlUi : public UI {
       for (PatternLock l : copied_.locks) { l.step += short(first); room &= p.Put(l); }
       p.length = std::max(p.length, kind == C_STEP ? 1 : first + 16);
     };
-    if (kind == C_STEP) ChangeHeld(Put); else Change([&](PartPattern& p) { Put(p, bar_ * 16); });
+    if (kind == C_STEP) { ChangeHeld(Put); for (int step : holds_) Arm(step, 1); } else { Change([&](PartPattern& p) { Put(p, bar_ * 16); }); Arm(bar_ * 16, 16); }
     Say(!room ? "PASTED, BUT NOT ALL VALUES HAD ROOM" : kind == C_STEP ? "THE STEP IS PASTED" : "THE BAR IS PASTED");
   }
   void Clear() {
@@ -1062,7 +1132,7 @@ class XxlUi : public UI {
     for (int i = first; i < first + 16; ++i) if (p.step[i].bits & T_NOTE) { int n[4]; for (int c = Notes(i, n); c--;) { lo = std::min(lo, n[c]); hi = std::max(hi, n[c]); } }
     if (lo > hi) lo = hi = 0;
     while (hi - lo < 12) { --lo; if (hi - lo < 12) ++hi; }
-    const float w = (x1 - x0) / 16, top = 123.3f + y, h = 11.5f, row = h / (hi - lo + 1);
+    const float w = (x1 - x0) / 16, top = 123.3f + y, h = 10.7f, row = h / (hi - lo + 1);
     for (int i = 0; i < 16; ++i) {
       const int step = first + i; const PatternStep& q = p.step[step]; const float a = x0 + i * w;
       const bool now = step == position_[value_.part] - 1;
@@ -1077,7 +1147,8 @@ class XxlUi : public UI {
       if (q.bits & T_NOTE) for (int k = Notes(step, n); k--;) { beginPath(); rect(a + .3f, top + (hi - n[k]) * row, std::min(x1, a + std::max(.25f, q.length < 0 ? 1.0f : q.length) * w) - a - .4f, std::max(.9f, row)); fillColor(c); fill(); }
       else { beginPath(); rect(a + .3f, top + h - 1, w - .6f, .7f); fillColor(kDim); fill(); }
     }
-    for (int i = 0; i < 16; i += 4) { snprintf(t, sizeof(t), "%d", first + i + 1); Text(x0 + i * w + .5f * w, 136.9f + y, t, 1.9f, kDim, ALIGN_CENTER, "600"); }
+    if (help_[0]) HelpLine(y);       // in place of the numbers of the steps
+    else for (int i = 0; i < 16; i += 4) { snprintf(t, sizeof(t), "%d", first + i + 1); Text(x0 + i * w + .5f * w, 136.1f + y, t, 1.9f, kDim, ALIGN_CENTER, "600"); }
   }
 
   void DescribeAs(int p, float v, char* label, char* value) const {       // as if the knob stood there
@@ -1129,9 +1200,10 @@ class XxlUi : public UI {
       if (q <= LOCKR) { const PatternLock* o = FindLock(q); snprintf(l, 32, "RANDOM"); snprintf(v, 32, "+/-%.0f %%", o ? 100 * o->random : 0.0f); }
       else if (q <= LOCKV) { char unused[32]; DescribeAs(Target(q), See(Target(q)), unused, v); snprintf(l, 32, FindLock(q) ? "VALUE" : "AS THE KNOB"); }
       else Describe(q, l, v);
-      Text(display_x_[k], 128.3f + y, l, 2.4f, shown_ == q ? kText : kDim, ALIGN_CENTER, "600");
-      Text(display_x_[k], 133.8f + y, v, strlen(v) > 9 ? 2.5f : 3.6f, kText, ALIGN_CENTER, "600");
+      Text(display_x_[k], 127.1f + y, l, 2.4f, shown_ == q ? kText : kDim, ALIGN_CENTER, "600");
+      Text(display_x_[k], 132.1f + y, v, strlen(v) > 9 ? 2.5f : 3.6f, kText, ALIGN_CENTER, "600");
     }
+    HelpLine(y);
   }
   void HoldLine(int i, const char* t, float x0, float y) { Text(x0 + 24.6f * (i % 3), (i < 3 ? 126.6f : 131.0f) + y, t, strlen(t) > 19 ? 2.0f : 2.4f, kText, ALIGN_LEFT, "600"); }
 
@@ -1486,7 +1558,7 @@ class XxlUi : public UI {
     else LoadSound(item_ - count, value_.part, v.data());
     Remember();
     LetGo();
-    Apply(v, bank);
+    Apply(v, bank); if (setups_) Tell("arm");
     bar_ = step_ = 0;
     if (setups_) for (int i = 0; i <= kNumParts; ++i) { own_[i].clear(); base_[i].clear(); }
     own_[slot] = mine ? mine_[item_] : "";
@@ -1536,6 +1608,7 @@ class XxlUi : public UI {
   }
   void Recall(const Moment& m) {
     std::vector<float> v = m.v;
+    off_.step = NONE;
     v[SEQ_PLAY] = value_.all[SEQ_PLAY]; v[FX_SEED] = value_.all[FX_SEED];
     Apply(v, m.bank);
     for (int k = 0; k <= kNumParts; ++k) { own_[k] = m.own[k]; base_[k] = m.base[k]; }
@@ -1577,10 +1650,10 @@ class XxlUi : public UI {
     Text(x1, 121.4f + y, right, 3.2f, kText, ALIGN_RIGHT, "600");
     beginPath(); rect(x0, 123.5f + y, 73, .2f); fillColor(kLine); fill();
     if (page_ == 2) {
-      Text(x[0], 128.3f + y, "PRESS", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[0], 133.8f + y, "OPEN", 3.3f, kText, ALIGN_CENTER, "600");
+      Text(x[0], 127.1f + y, "PRESS", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[0], 132.1f + y, "OPEN", 3.3f, kText, ALIGN_CENTER, "600");
       std::string f = library::Folder();
       if (f.size() > 38) f = "..." + f.substr(f.size() - 35);
-      Text(x1, 133.8f + y, f.c_str(), 2.6f, kText, ALIGN_RIGHT, "600");
+      Text(x1, 132.1f + y, f.c_str(), 2.6f, kText, ALIGN_RIGHT, "600");
       return;
     }
     if (saved) {          // nobody should have to wonder
@@ -1589,17 +1662,17 @@ class XxlUi : public UI {
       Text(.5f * (x0 + x1), 131.9f + y, t, 4.2f, Color(12, 12, 12), ALIGN_CENTER, "600");
       return;
     }
-    Text(x[0], 128.3f + y, "WHAT", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[0], 133.8f + y, kind, 3.3f, kText, ALIGN_CENTER, "600");
+    Text(x[0], 127.1f + y, "WHAT", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[0], 132.1f + y, kind, 3.3f, kText, ALIGN_CENTER, "600");
     const float middle = .5f * (x[1] + x[2]);
     if (page_ == 0) {
-      Text(x[1], 128.3f + y, "CURSOR", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[2], 128.3f + y, "LETTER", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[3], 128.3f + y, "REPLACE", 2.4f, kDim, ALIGN_CENTER, "600");
+      Text(x[1], 127.1f + y, "CURSOR", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[2], 127.1f + y, "LETTER", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[3], 127.1f + y, "REPLACE", 2.4f, kDim, ALIGN_CENTER, "600");
       const int at = Mine(name_);
       if (at >= 0) snprintf(t, sizeof(t), "%d/%d", at + 1, int(mine_.size())); else snprintf(t, sizeof(t), "NEW");
-      Text(x[3], 133.8f + y, t, 3.3f, kText, ALIGN_CENTER, "600");
+      Text(x[3], 132.1f + y, t, 3.3f, kText, ALIGN_CENTER, "600");
       // The name with a line under the letter that the knob changes.
       const std::string s = name_.substr(0, 40);
       const float size = Fit(s, 3.6f, 37), width = Width(s), start = middle - .5f * width;
-      Text(start, 133.8f + y, s.c_str(), size, kText, ALIGN_LEFT, "600");
+      Text(start, 132.1f + y, s.c_str(), size, kText, ALIGN_LEFT, "600");
       const bool inside = place_ < int(s.size());
       const float a = start + (inside ? Width(s.substr(0, place_)) : width), b = inside ? start + Width(s.substr(0, place_ + 1)) : a + 2;
       beginPath(); rect(a, 134.6f + y, std::max(.8f, b - a), .45f); fillColor(kText); fill();
@@ -1609,11 +1682,11 @@ class XxlUi : public UI {
       if (item_ < 0) snprintf(t, sizeof(t), "%d YOURS, %d FACTORY", count, factory);
       else if (item_ < count) { snprintf(t, sizeof(t), "YOURS %d/%d", item_ + 1, count); s = mine_[item_]; }
       else { snprintf(t, sizeof(t), "FACTORY %d/%d", item_ - count + 1, factory); s = setups_ ? SetupName(item_ - count + 1) : kPresets[item_ - count].name; }
-      Text(middle, 128.3f + y, t, 2.4f, kDim, ALIGN_CENTER, "600");
-      Text(middle, 133.8f + y, s.c_str(), Fit(s, 3.6f, 37), kText, ALIGN_CENTER, "600");
+      Text(middle, 127.1f + y, t, 2.4f, kDim, ALIGN_CENTER, "600");
+      Text(middle, 132.1f + y, s.c_str(), Fit(s, 3.6f, 37), kText, ALIGN_CENTER, "600");
       const int back = int(ahead_.size());
       if (back) snprintf(t, sizeof(t), "%d BACK", back); else snprintf(t, sizeof(t), past_.empty() ? "-" : "PRESS");
-      Text(x[3], 128.3f + y, "UNDO", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[3], 133.8f + y, t, 3.3f, kText, ALIGN_CENTER, "600");
+      Text(x[3], 127.1f + y, "UNDO", 2.4f, kDim, ALIGN_CENTER, "600"); Text(x[3], 132.1f + y, t, 3.3f, kText, ALIGN_CENTER, "600");
     }
   }
   float Width(const std::string& s) { Rectangle<float> box; return s.empty() ? 0 : textBounds(0, 0, s.c_str(), NULL, box); }
@@ -1708,7 +1781,7 @@ class XxlUi : public UI {
   void Show(Section s) { if (s != section_) { picking_ = NONE; section_ = s; page_ = 0; patch_ = false; } }
 
   bool onMouse(const MouseEvent& ev) override {
-    if (ev.press) Hello();
+    if (ev.press) { Hello(); help_[0] = 0; }
     const float x = PanelX(ev.pos.getX()), y = PanelY(ev.pos.getY());
     if (!ev.press) {
       if (seed_down_) { seed_down_ = false; Set(FX_SEED, 0); Edit(FX_SEED, false); if (Clock() - seed_time_ >= 1.5) seed_runs_ = true; message_ = seed_runs_ ? "SEED: RUNS BY ITSELF" : value_[FX_SIZE] > .98f ? "SEED: TAP THE TIME" : "SEED: HOLD TO PLAY GRAINS"; repaint(); return true; }
@@ -1812,6 +1885,7 @@ class XxlUi : public UI {
     if (r.source >= 0 && value_[r.source] > .5f) { FormatParam(r.source, value_[r.source], v, 32); FormatParam(r.depth, value_[r.depth], d, 32); }
     snprintf(slot_text_, sizeof(slot_text_), "%s, SLOT %d: %s %s", c.to, j + 1, v, d);
     shown_ = Code(&c, patch_); message_ = slot_text_;
+    if (strcmp(v, "EMPTY")) Explain(help::SLOT_USED, j + 1, v); else if (!patch_) Explain(help::SLOT_EMPTY, j + 1);
     return true;
   }
   bool Button(float x, float y) {
@@ -1885,7 +1959,7 @@ class XxlUi : public UI {
       else if (n == "paste") Paste();
       else if (n == "clear") Clear();
       else if (n.compare(0, 5, "step ") == 0) { Show(S_STEPS); shown_ = NONE; press_ = bar_ * 16 + atoi(n.c_str() + 5) - 1; press_time_ = Clock(); }
-      else if (n.compare(0, 6, "layer ") == 0) { layer_ = LayerOf(b.name); hold_page_ = 0; lock_to_ = NONE; if (hold_ < 0) Show(S_STEPS); shown_ = NONE; }
+      else if (n.compare(0, 6, "layer ") == 0) { layer_ = LayerOf(b.name); hold_page_ = 0; lock_to_ = NONE; if (hold_ < 0) Show(S_STEPS); shown_ = NONE; if (layer_) Explain(help::LAYER, LayerName()); else Explain(help::ALL); }
       else if (n.compare(0, 4, "bar ") == 0) {
         Show(S_STEPS); shown_ = NONE; bar_ = n[4] - '1';
         if (bar_ * 16 >= Pat().length) { snprintf(slot_text_, sizeof(slot_text_), "LENGTH IS %d: TURN IT UP", Pat().length); message_ = slot_text_; }
@@ -1899,7 +1973,7 @@ class XxlUi : public UI {
         SetHost(SEQ_PLAY, 1);
         if (value_[SEQ_CLOCK] < .5f && !alone_) message_ = "FOLLOWS THE SONG";
       }
-      else if (n == "stop") { SetHost(SEQ_PLAY, 0); rec_ = false; }
+      else if (n == "stop") Stop();
       else if (n == "rec") { rec_ = !rec_; down_.clear(); step_ = bar_ * 16; if (rec_ && hold_ < 0) Show(S_STEPS); shown_ = NONE; }
       return true;
     }
@@ -1956,7 +2030,10 @@ class XxlUi : public UI {
   void uiIdle() override {
     if (press_ >= 0 && Clock() - press_time_ > .4) { Hold(press_, shift_key_); press_ = NONE; repaint(); }       // the mouse cannot hold a step and turn a knob: it stays held
     Keys();
-    if (const bool on = int(Clock() * 2.5) & 1; on != blink_) { blink_ = on; if (Pat().num_locks) repaint(); }
+    if (const bool on = int64_t(Clock() * 5) & 1; on != blink_) { blink_ = on; if (Pat().num_locks) repaint(); }
+    if (const bool on = int64_t(Clock() * 2) & 1; on != slow_) { slow_ = on; if (AnyUsed()) repaint(); }
+    if (off_.step != NONE && off_.place != Place()) off_.step = NONE;
+    if (const int now = Chosen() * kNumParts + value_.part; now != shows_) { shows_ = now; char t[48]; snprintf(t, sizeof(t), "show %d %d", Chosen(), value_.part); Tell(t); }
     if (drag_ >= 0 && Writes(drag_) && position_[value_.part] - 1 != written_) { Turn(drag_, drag_value_); repaint(); }
           // about every 3 seconds: has a MIDI keyboard been plugged in or removed?
     if (alone_ && ++idle_ >= 100) { idle_ = 0; requestMIDI(); Session(); }
@@ -2000,7 +2077,7 @@ class XxlUi : public UI {
   }
 
   bool onScroll(const ScrollEvent& ev) override {
-    Hello();
+    Hello(); help_[0] = 0;
     Section s = section_; bool slider;
     const int p = Hit(PanelX(ev.pos.getX()), PanelY(ev.pos.getY()), &s, &slider);
     if (ev.delta.getY() == 0) return false;
@@ -2053,7 +2130,10 @@ class XxlUi : public UI {
   int sel_[Count(kCables)] = { 0 };                     // which slot each modulation knob has
   struct Down { int key, step; bool runs; };
   std::vector<Down> down_; std::vector<int> events_; int event_[8] = { 0 }, last_event_ = 0;
-  bool blink_ = false; char slot_text_[96]; int last_scroll_ = NONE; double scroll_time_ = 0;
+  enum { kUsedWords = 10 };
+  int used_[kUsedWords] = { 0 }, told_ = 0, shows_ = NONE;      // one-shots that have played: see UsedWord in plugin.cc
+  Off off_; char help_[64] = "";
+  bool blink_ = false, slow_ = false; char slot_text_[96]; int last_scroll_ = NONE; double scroll_time_ = 0;
   bool patch_ = false;       // SOURCE is on, in the section that is shown
   bool rec_ = false, press_right_ = false;
   // Presets: what the list shows, the name being written, what each part came from, and the way back.

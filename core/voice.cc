@@ -209,7 +209,7 @@ void Voice::Oscillator(int o, const float* all, const Shared& s, float* x) {
   m.trigger = gate_ && !(fire_ & 1) ? 1.0f : 0.0f;
   if (patch.engine != engine_[o]) {
     // All models share this memory. Six-operator FM adds up whatever the last model left in it.
-    // On the Pico 2 this has to be spread over several blocks.
+    // In the firmware this has to be spread over several blocks.
     memset(ram_[o], 0, sizeof(ram_[o]));
     engine_[o] = patch.engine;
   }

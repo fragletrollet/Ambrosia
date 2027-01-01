@@ -6,7 +6,7 @@
 
 namespace xxl {
 
-Engine::Engine() : part_(kNumParts), voice_(kNumVoices), analog_(kNumVoices), bank_(kNumPatterns * kNumParts) {
+Engine::Engine() : part_(kNumParts), voice_(kNumVoices), analog_(kNumVoices), used_(kNumPatterns * kNumParts * kMaxSteps), bank_(kNumPatterns * kNumParts) {
   for (int k = 0; k < kNumParts; ++k) for (int i = 0; i < NUM_PARAMS; ++i) part_[k].params[i] = DefaultOf(k, i);
   Init();
 }
@@ -203,7 +203,16 @@ void Engine::Resolve(int k, const PartPattern& pattern, int step, long round, bo
     to->at[n].param = l.to; to->at[n].value = LockedValue(l.to, place);
   }
 }
-void Engine::SeqPrepare(int k, const PartPattern& pattern, int step, long round) {
+void Engine::SetPattern(int i, int k, const PartPattern& p) {
+  const PartPattern& old = pattern(i, k);
+  for (int n = 0; n < kMaxSteps; ++n) Used(old, n) &= (old.step[n].bits & p.step[n].bits) >> kOnce;
+  pattern(i, k) = p;
+}
+void Engine::Arm(int i, int k, int first, int count) { for (int n = std::max(0, first); n < std::min(int(kMaxSteps), first + count); ++n) Used(pattern(i, k), n) = 0; }
+void Engine::SeqFired(int k, const PartPattern& pattern, int step) {
+  if (part_[k].params[PART_MUTE] < .5f) Used(pattern, step) |= pattern.step[step].bits >> kOnce & T_TRIGS;
+}
+int Engine::SeqPrepare(int k, const PartPattern& pattern, int step, long round) {
   Part& p = part_[k];
   Restore(k);
   p.before = p.live; round_ = round;
@@ -214,11 +223,14 @@ void Engine::SeqPrepare(int k, const PartPattern& pattern, int step, long round)
   const int again = pattern.Find(step, RND_DEJAVU);      // how the loop goes on has to be known before anything is drawn
   if (again >= 0 && pattern.lock[again].value >= 0) loop.deja_vu = pattern.lock[again].value;
   p.chain.Step(loop);
+  const int bits = pattern.step[step].bits, trigs = bits & T_TRIGS, armed = trigs & ~(bits >> kOnce & Used(pattern, step));
+  if (trigs && !armed) { p.live = mine; Move(k); return -1; }
   Resolve(k, pattern, step, round, false, &mine);
   p.live = mine; Move(k);
   const int count = mine.count;
   Resolve(k, pattern, step, round, true, &mine);
   if (mine.count != count) { Restore(k); p.live = mine; Move(k); }
+  return armed;
 }
 void Engine::SeqPrepared(int k) { Part& p = part_[k]; Restore(k); p.live = p.before; Move(k); p.ready = true; }
 void Engine::SeqNote(int k, float pitch, float velocity, double size, double early, double length, int layers) {

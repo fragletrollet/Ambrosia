@@ -35,7 +35,7 @@ def knob(size, x, y, name, label=None, bip=False, vals=(.5, .3, .7), ly=None, ls
     click = name.startswith(CLICK)
     if click: add(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(k-.35)}" fill="none" stroke="#dfe3e5" stroke-width=".7" stroke-dasharray=".35 {2*math.pi*(k-.35)/24-.35:.4f}"/>')
     if bip and name != 'mod smoothness':
-        o = r * .5
+        o = r * (.83 if size == 'S' else .5)   # clear of the three slot lights
         for s, dx in (('−', -o), ('+', o)): text(x + dx, y + r * .98 + .9, s, 2.6, 600, GREY)
     if label: text(x, ly or y + r + (3.9 if size != 'S' else 3.7), label, lsize, fill='#fff' if dark else INK)
     rings.append(dict(x=round(x,2), y=round(y,2), r=r, n=n, k=k, b=int(bip), v=vals)); part('knob ' + size + (' clicking' if click else ' smooth'), x, y, name)
@@ -100,11 +100,12 @@ knob = moved(knob, 1)
 def wave(x, y, k, w=2.0, h=1.15, col=INK):   # small printed wave, drawn from the sound engine's own output
     d = 'M' + 'L'.join('%s %s' % (f(x+w*float(p.split()[0])), f(y+h*float(p.split()[1]))) for p in CV[k][1:].split('L'))
     add(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{.24 if k == 'fold' else .36}" stroke-linejoin="round" stroke-linecap="round"/>')
-def ends(x, y, a, b, top=None, sine=False):   # the numbers inside are plate millimetres; what the knob gives at its left and right end, side by side under its name
+EA, ER = 151, 10.9
+def ends(x, y, a, b, top=None, sine=False):   # the numbers inside are plate millimetres; what the knob gives at its left and right end, drawn where the ring starts and ends
     x, y = mx(x), my(y)
-    wave(x-3.3, y+16.7, a, 2.3, 1.3); wave(x+3.3, y+16.7, b, 2.3, 1.3)
-    if top: wave(x, y-13.1, top, 1.6 if sine else 2.0)
-    if sine: wave(x+6.1, y-11.9, 'sine', 1.5)
+    for k_, d_ in ((a, -EA), (b, EA)): px, py = polar(x, y, ER, d_); wave(px, py, k_, 1.5, .85)   # each one on the ring itself, right after its first / last light
+    if top: wave(x, y-12.8, top, 1.5, .85)
+    if sine: wave(x+6.1, y-11.7, 'sine', 1.5, .85)
 def raw(fn, *a, **k): depth[0] += 1; fn(*a, **k); depth[0] -= 1
 def sym(x, y, d, col='#fff', w=.38, k=1.0): add(f'<path transform="translate({f(x)} {f(y)}) scale({k})" d="{d}" fill="none" stroke="{col}" stroke-width="{w}" stroke-linejoin="round" stroke-linecap="round"/>')
 def title(x0, w, s): depth[0] += 1; text(mx(x0+w/2)+.12, 10, s, 4.8, 600, INK, 'middle', .25); depth[0] -= 1
@@ -130,15 +131,14 @@ def osc(x0, nm, v):
         raw(knob, 'S', q, R3, nm+n, lab, True, v_); slots(241.5+(q-241.5)/KX, R3, nm+n, *c); slotb(q, SB, nm+n)
 LFOC = '#3c6fe0'
 SL = {'env': LTEAL, 'mod': LPINK, 'play': LAMB, 'cv': '#fff', 'lfo': LFOC, None: '#fff'}
-def slots(x, y, n, a, b=None, c=None, sel=0):   # three slots of one depth knob: one light each in the colour of its source, the chosen one larger with a dark rim
-    depth[0] += 1; X, Y = mx(x), my(y)
-    for i, (k, dx, dy) in enumerate(zip((a, b, c), (-2.55, 0, 2.55), (5.05, 5.75, 5.05))):
-        part('LED', X+dx, Y+dy, f'{n} slot {i+1} light')
-        add(f'<circle cx="{f(X+dx)}" cy="{f(Y+dy)}" r="{.98 if i == sel else .72}" fill="{SL[k]}" stroke="{INK if i == sel else "#7b858a"}" stroke-width="{.34 if i == sel else .2}"/>')
-    depth[0] -= 1
-def slotrow(X, Y, n, *k):
-    for i, c in enumerate((list(k)+[None]*3)[:3]):
-        part('LED', X-2.55+2.55*i, Y, f'{n} slot {i+1} light'); add(f'<circle cx="{f(X-2.55+2.55*i)}" cy="{f(Y)}" r="{.98 if i == 0 else .72}" fill="{SL[c]}" stroke="{INK if i == 0 else chr(35)+chr(55)*6}" stroke-width="{.34 if i == 0 else .2}"/>')
+def pale(c, q=.38): return '#'+''.join('%02x' % round(int(c[k:k+2], 16)*q+int('e7eaeb'[k-1:k+1], 16)*(1-q)) for k in (1, 3, 5))
+def three(X, Y, n, ks, sel=0):   # three slots on one straight line, all the same size. Chosen: full light, dark rim. Others in use: same colour, faint. Empty: dark like an unlit ring light
+    for i, k in enumerate((list(ks)+[None]*3)[:3]):
+        px = X-2.75+2.75*i; part('LED', px, Y, f'{n} slot {i+1} light'); c = SL[k] if k else '#c3c9cc'
+        add(f'<circle cx="{f(px)}" cy="{f(Y)}" r="{1.2 if i == sel else 1.05}" fill="{c if i == sel or not k else pale(c)}" stroke="{INK if i == sel else c if k else "#a9b1b5"}" stroke-width="{.3 if i == sel else .2}"/>')
+def slots(x, y, n, a, b=None, c=None, sel=0):
+    depth[0] += 1; three(mx(x), my(y)+6.1, n, (a, b, c), sel); depth[0] -= 1
+def slotrow(X, Y, n, *k): three(X, Y, n, k)
 def slotb(x, y, n, side=False):   # the slot button of one depth knob (plate mm): steps through slot 1, 2, 3
     depth[0] += 1; tact(x, y, n+' slot'); text(x+(2.9 if side else 3.3), y+(1.25 if side else .8), 'SLOT', 1.5 if side else 1.9, a='start', sp=.05 if side else .12); depth[0] -= 1
 def sourceup(cx, n, on=False):   # name and light above the button, where slot buttons stand beside it
@@ -163,7 +163,7 @@ knob('XL', x+23.625, R1, 'filter frequency', 'FREQUENCY', vals=(.62,.35,.85), ly
 knob('L', x+12.1, R2, 'filter resonance', 'RESONANCE', vals=(.3,.75,.1)); knob('L', x+35.15, R2, 'filter mode', 'MODE', vals=(0,.5,1))
 for dx, d in ((31.95, 'M-1.6 -.7H.2L1.6 1'), (38.35, 'M1.6 -.7H-.2L-1.6 1')):
     add(f'<path transform="translate({f(mx(x+dx))} {my(R2)+16.6:.1f})" d="{d}" fill="none" stroke="{INK}" stroke-width=".4"/>')
-knob('S', x+T[0], R3, 'filter mod', 'MOD', True, (.8,.3,.6)); slotb(mx(x+T[0]), SB, 'filter mod'); slots(x+T[0], R3, 'filter mod', 'env', 'mod', 'lfo'); knob('S', x+T[1], R3, 'filter key tracking', 'KEY', vals=(.5,1,0)); knob('S', x+T[2], R3, 'filter drive', 'DRIVE', vals=(.2,.6,.45))
+knob('S', x+T[0], R3, 'filter mod', 'MOD', True, (.8,.3,.6)); slotb(mx(x+T[0]), SB, 'filter mod'); slots(x+T[0], R3, 'filter mod', 'env', 'mod', 'lfo'); knob('S', x+T[1], R3, 'filter key tracking', None, vals=(.5,1,0)); text(x+T[1], R3+10.7, 'KEY', fill=AMB); knob('S', x+T[2], R3, 'filter drive', 'DRIVE', vals=(.2,.6,.45))
 x += 47.25; sep(x)
 # amp
 title(x, 47.25, 'AMP'); depth[0] += 1; A1, A2 = mx(x+23.625)-5.18, mx(x+23.625)+5.18; tact(A1, SB, 'amp source'); led(A1-4.7, SB, '#fff', 'amp source'); text(A1-6.3, SB+.85, 'SOURCE', 1.9, a='end'); tact(A2, SB, 'amp MOD slot'); text(A2+3.5, SB+1.6, 'SLOT', 1.9, a='start'); depth[0] -= 1; AX = [23.625+10.3*(i-1.5) for i in range(4)]; AY = YS   # same spacing and height as in ENVELOPES
@@ -173,8 +173,8 @@ tact(x+28.6, at(19.95), 'amp behaviour'); text(x+32.8, at(20.85), 'TYPE', 2.7, a
 for i, s in enumerate(['ENVELOPE', 'VACTROL', 'FOLLOWER', 'COMPRESS']):
     led(x+28.6, 31.4+4.5*i, LTEAL if i == 0 else '#fff', 'amp type'); text(x+31, 32.2+4.5*i, s, 2.3, a='start', sp=.05)
 for i, (s, v) in enumerate([('ENV', (1,.8,.9)), ('VEL', (.6,.2,.4)), ('MOD', (0,.5,.1)), ('LEVEL', (.1,0,.3))]):
-    slider(x+AX[i], at(AY), 'amp '+s, v); text(x+AX[i], at(AY+19.9), s, 2.5)
-raw(slotrow, mx(x+23.625)+11.1, SB-2.5, 'amp MOD', 'mod', 'lfo')
+    slider(x+AX[i], at(AY), 'amp '+s, v); text(x+AX[i], at(AY+19.9), s, 2.5, fill={'ENV': TEAL, 'VEL': AMB}.get(s, INK))
+raw(slotrow, mx(x+23.625)+11.6, SB-2.5, 'amp MOD', 'mod', 'lfo')
 knob('S', x+T[0], R3, 'pan', 'PAN', True, (.5,.35,.65)); knob('S', x+T[1], R3, 'stereo spread', 'SPREAD', vals=(.4,.9,0)); knob('S', x+T[2], R3, 'effects send', 'FX SEND', vals=(.35,.6,.1))
 x += 47.25; sep(x)
 # stage envelope
@@ -195,8 +195,8 @@ for i, (s, c) in enumerate([('RAMP', TEAL), ('STEP', AMB), ('HOLD', PINK)]):
     raw(text, px, 106.3, ['TIME', 'LEVEL', 'LEVEL'][i], 1.95, fill=c); raw(text, px, 108.9, ['CURVE', 'GLIDE', 'TIME'][i], 1.95, fill=c)
 add(f'<rect x="{f(x+2.0)}" y="{f(105.75-1.1)}" width=".7" height="2.2" rx=".3" fill="{INK}"/><rect x="{f(x+1.5)}" y="{f(105.75-.4)}" width="1.7" height=".8" rx=".25" fill="{INK}"/>')
 add(f'<circle cx="{f(x+2.35)}" cy="{f(108.25)}" r=".85" fill="none" stroke="{INK}" stroke-width=".35"/>'); raw(line, f'M{f(x+2.35)} {f(108.25-.85)}V{f(108.25)}', INK, .35)
-text(x+1.6, 113.4, 'ENVELOPE', 2.15, a='start')
-for i in range(3): tact(x+17.2+10.4*i, 112.6, f'envelope {i+1}'); led(x+20.9+10.4*i, 112.6, LTEAL if i == 0 else '#fff', f'envelope {i+1}'); text(x+23.3+10.4*i, 113.5, str(i+1), 2.5)
+text(x+1.6, 113.4, 'ENVELOPE', 2.15, a='start', fill=TEAL)
+for i in range(3): tact(x+17.2+10.4*i, 112.6, f'envelope {i+1}'); led(x+20.9+10.4*i, 112.6, LTEAL if i == 0 else '#fff', f'envelope {i+1}'); text(x+23.3+10.4*i, 113.5, str(i+1), 2.5, fill=TEAL)
 tact(x+49.3, 106.2, 'envelope type'); text(x+49.3, 112.3, 'TYPE', 2.4)
 for i, s in enumerate(['ADSR', 'STAGES', 'TIDAL']):
     led(x+55.8, 102.6+4.6*i, LTEAL if i == 1 else '#fff', 'envelope type'); text(x+57.9, 103.4+4.6*i, s, 2.3, a='start', sp=.05)
@@ -293,7 +293,7 @@ depth[0] = 1
 # ---- lamps of the still picture
 POS = {p['name']: (p['x'], p['y']) for p in parts}
 lamp = lambda n, c: f'<circle cx="{f(POS[n][0])}" cy="{f(POS[n][1])}" r="4" fill="{c}"/>'
-for n, c in (('layer all', '#ffb04d'), ('bar 1', '#ffb04d'), ('play', LTEAL)): add(lamp(n, c))
+for n, c in (('layer all', '#ffb04d'), ('bar 1', '#ffb04d'), ('play', LTEAL), ('notes from', LTEAL)): add(lamp(n, c))
 # ---- sliders: make_panel.py reads their travel from this line
 def slider_height(s): y = s['y']+15-30*s['v'][0]; return y
 json.dump(dict(parts=parts), open(os.path.join(out, 'panel.json'), 'w'))

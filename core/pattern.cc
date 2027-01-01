@@ -69,7 +69,7 @@ bool ReadPattern(const std::string& text, PartPattern* out) {
     const int at = int(Next(0, kMaxSteps - 1));
     if (kind == 's') {
       PatternStep& q = p.step[at];
-      q.bits = (unsigned char)Next(0, T_ALL); q.note = (signed char)Next(-60, 60); q.velocity = Next(0, 1000) * .001f;
+      q.bits = (unsigned char)Next(0, T_EVERYTHING); q.note = (signed char)Next(-60, 60); q.velocity = Next(0, 1000) * .001f;
       const long length = Next(-1, kMaxSteps * 1000); q.length = length < 0 ? kTie : std::max(.05f, length * .001f);
       q.when = (unsigned char)Next(0, kNumWhens - 1);
       for (signed char& c : q.chord) c = (signed char)Next(-48, 48);

@@ -18,14 +18,17 @@ START_NAMESPACE_DISTRHO
 
 using namespace xxl;
 
-// What the engine tells the panel: voices sounding, place in the sequence of each part, what presses SEED and FREEZE, the last keys played.
-enum { OUT_VOICES, OUT_STEP, OUT_BUTTONS = OUT_STEP + kNumParts, OUT_KEY, kNumOutputs = OUT_KEY + Engine::kKeyEvents };
-// The patterns are kept as text, one for each pattern and part: the state of the plugin.
+// What the engine tells the panel: voices sounding, place in the sequence of each part, what presses SEED and FREEZE, the last keys
+// played, and the one-shots that have fired in the part and pattern the panel shows: three bits for a step, seven steps in a word,
+// and in the last word also which part (from bit 3) and pattern (from bit 6) it is.
+enum { OUT_VOICES, OUT_STEP, OUT_BUTTONS = OUT_STEP + kNumParts, OUT_KEY, OUT_USED = OUT_KEY + Engine::kKeyEvents, kUsedWords = 10, kNumOutputs = OUT_USED + kUsedWords };
+// The patterns are kept as text, one for each pattern and part: the state of the plugin. One more only carries messages from
+// the panel to the engine, "number what", and is saved empty: see Message.
 enum { kNumStates = kNumPatterns * kNumParts };
 
 class XxlPlugin : public Plugin {
  public:
-  XxlPlugin() : Plugin(kNumHost + kNumOutputs, 0, kNumStates), alone_(strstr(getPluginFormatName(), "Standalone") != NULL) { 
+  XxlPlugin() : Plugin(kNumHost + kNumOutputs, 0, kNumStates + 1), alone_(strstr(getPluginFormatName(), "Standalone") != NULL) { 
     for (int i = 0; i < kNumHost; ++i) want_[i] = engine_.Get(i);
     if (alone_) {        // the program goes on where it was left, but silent
       std::vector<float> v(kNumHost);
@@ -47,17 +50,18 @@ class XxlPlugin : public Plugin {
   const char* getDescription() const override { return "Sixteen-voice synthesizer, the software version of a DIY hardware design"; }
   const char* getMaker() const override { return "Unknown Cause"; }
   const char* getLicense() const override { return "GPL-3.0-or-later"; }
-  uint32_t getVersion() const override { return d_version(0, 12, 0); }
+  uint32_t getVersion() const override { return d_version(0, 12, 1); }
 
   void initParameter(uint32_t i, Parameter& q) override {
     if (i >= uint32_t(kNumHost)) {
       const int o = int(i) - kNumHost;
       q.hints = kParameterIsOutput | kParameterIsInteger;
       if (o == OUT_VOICES) { q.name = "Voices sounding"; q.symbol = "VOICES_SOUNDING"; }
+      else if (o >= OUT_USED) { q.name = "One-shots used " + String(o - OUT_USED + 1); q.symbol = "ONE_SHOTS_USED_" + String(o - OUT_USED + 1); }
       else if (o >= OUT_KEY) { q.name = "Key event " + String(o - OUT_KEY + 1); q.symbol = "KEY_EVENT_" + String(o - OUT_KEY + 1); }
       else if (o == OUT_BUTTONS) { q.name = "Effects buttons playing"; q.symbol = "FX_BUTTONS_PLAYING"; }
       else { q.name = "P" + String(o) + " Step playing"; q.symbol = "P" + String(o) + "_STEP_PLAYING"; }
-      q.ranges.def = 0; q.ranges.min = 0; q.ranges.max = o == OUT_VOICES ? 65535 : o >= OUT_KEY ? 8388607 : o == OUT_BUTTONS ? 3 : int(kMaxSteps);
+      q.ranges.def = 0; q.ranges.min = 0; q.ranges.max = o == OUT_VOICES ? 65535 : o >= OUT_USED ? 2097151 : o >= OUT_KEY ? 8388607 : o == OUT_BUTTONS ? 3 : int(kMaxSteps);
       return;
     }
     int part, at;
@@ -81,11 +85,13 @@ class XxlPlugin : public Plugin {
   }
 
   void initState(uint32_t i, State& s) override {
+    if (i == kNumStates) { s.key = "panel"; s.label = "Message from the panel"; return; }
     s.key = "pattern" + String(i / kNumParts + 1) + "-" + String(i % kNumParts + 1);
     s.label = "Pattern " + String(i / kNumParts + 1) + ", part " + String(i % kNumParts + 1);
   }
   void setState(const char* key, const char* text) override {
     if (!strcmp(key, "loading")) { Loading(text[0] == '1'); return; }      // from our change to DPF, before and after a song sets everything
+    if (!strcmp(key, "panel")) { Message(text); return; }
     int i, k;
     if (sscanf(key, "pattern%d-%d", &i, &k) != 2 || i < 1 || i > kNumPatterns || k < 1 || k > kNumParts) return;
     Fresh f = { (i - 1) * kNumParts + k - 1, PartPattern() };
@@ -102,10 +108,28 @@ class XxlPlugin : public Plugin {
     const std::lock_guard<std::mutex> l(text_lock_);
     return String(text_[(i - 1) * kNumParts + k - 1].c_str());
   }
+  // "3 arm": all one-shots. "3 arm 0 2 16 16": of pattern 1, part 3, from step 17, sixteen steps. "3 show 0 2": which part and
+  // pattern the panel shows. The number only makes each message different from the last. Empty: a song is being loaded.
+  void Message(const char* text) {
+    int i = 0, k = 0, first = 0, count = 0, at = 0;
+    if (!*text) { arm_all_ = true; return; }
+    sscanf(text, "%*d %n", &at);
+    if (!strncmp(text + at, "show", 4)) { if (sscanf(text + at, "show %d %d", &i, &k) == 2 && i >= 0 && i < kNumPatterns && k >= 0 && k < kNumParts) shown_ = i * kNumParts + k; return; }
+    if (strncmp(text + at, "arm", 3)) return;
+    if (sscanf(text + at, "arm %d %d %d %d", &i, &k, &first, &count) != 4) { arm_all_ = true; return; }
+    if (i < 0 || i >= kNumPatterns || k < 0 || k >= kNumParts) return;
+    const std::lock_guard<std::mutex> l(fresh_lock_);
+    arm_.push_back({ i, k, first, count });
+  }
+  int UsedWord(int w) const {
+    const int at = shown_; int v = w == kUsedWords - 1 ? (at % kNumParts) << 3 | (at / kNumParts) << 6 : 0;
+    for (int n = w * 7; n < std::min(w * 7 + 7, int(kMaxSteps)); ++n) v |= engine_.used(at / kNumParts, at % kNumParts, n) >> 1 << 3 * (n - w * 7);
+    return v;
+  }
   // What a song does not name has its normal value: it was made before that existed. A song without patterns is from before
   // 0.12: its steps were parameters, and become patterns here.
   void Loading(bool begins) {
-    if (begins) { std::fill(seen_, seen_ + kNumHost, 0); named_ = false; loading_ = true; return; }
+    if (begins) { arm_all_ = true; std::fill(seen_, seen_ + kNumHost, 0); named_ = false; loading_ = true; return; }
     if (!loading_.exchange(false)) return;
     std::vector<float> v(kNumHost);
     for (int i = 0; i < kNumHost; ++i) {
@@ -129,7 +153,7 @@ class XxlPlugin : public Plugin {
   float getParameterValue(uint32_t i) const override {
     if (i < uint32_t(kNumHost)) return want_[i];
     const int o = int(i) - kNumHost;
-    return float(o == OUT_VOICES ? engine_.SoundingMask() : o >= OUT_KEY ? engine_.key_event(o - OUT_KEY) : o == OUT_BUTTONS ? engine_.buttons() : engine_.position(o - OUT_STEP));
+    return float(o == OUT_VOICES ? engine_.SoundingMask() : o >= OUT_USED ? UsedWord(o - OUT_USED) : o >= OUT_KEY ? engine_.key_event(o - OUT_KEY) : o == OUT_BUTTONS ? engine_.buttons() : engine_.position(o - OUT_STEP));
   }
   void setParameterValue(uint32_t i, float v) override {
     if (i >= uint32_t(kNumHost)) return;
@@ -157,9 +181,11 @@ class XxlPlugin : public Plugin {
     if (restart_.exchange(false)) { engine_.Init(); new_rate_ = true; }
     if (new_rate_.exchange(false)) out_.Init(48000.0, rate_);
     if (changed_.exchange(false)) for (int i = 0; i < kNumHost; ++i) engine_.Set(i, want_[i]);
+    if (arm_all_.exchange(false)) engine_.ArmAll();
     if (fresh_lock_.try_lock()) {        // otherwise the next time
-      for (const Fresh& f : fresh_) engine_.pattern(f.at / kNumParts, f.at % kNumParts) = f.pattern;
-      fresh_.clear();                     // keeps its memory
+      for (const Fresh& f : fresh_) engine_.SetPattern(f.at / kNumParts, f.at % kNumParts, f.pattern);
+      for (const ArmSteps& a : arm_) engine_.Arm(a.pattern, a.part, a.first, a.count);
+      fresh_.clear(); arm_.clear();                     // keeps its memory
       fresh_lock_.unlock();
     }
     uint32_t done = 0, event = 0;
@@ -183,6 +209,9 @@ class XxlPlugin : public Plugin {
   std::atomic<double> rate_{48000.0};
   struct Fresh { int at; PartPattern pattern; };
   std::vector<Fresh> fresh_;       // patterns on their way to the engine
+  struct ArmSteps { int pattern, part, first, count; };
+  std::vector<ArmSteps> arm_;      // after them
+  std::atomic<bool> arm_all_{false}; std::atomic<int> shown_{0};
   std::mutex fresh_lock_;
   std::string text_[kNumStates];   // the patterns as the host saves them
   mutable std::mutex text_lock_;
