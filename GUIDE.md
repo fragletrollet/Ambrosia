@@ -5,7 +5,7 @@ It is built on open-source code by Emilie Gillet. It is not a Mutable Instrument
 Source code: https://github.com/fragletrollet/Ambrosia
 
 ## Install on Windows (64 bit)
-1. Unzip `Ambrosia-0.10.0-windows.zip`.
+1. Unzip `Ambrosia-0.10.1-windows.zip`.
 2. Copy the whole folder `Ambrosia.vst3` to `C:\Program Files\Common Files\VST3`.
 3. Rescan plugins in your music program. It is listed as **Ambrosia**, maker Unknown Cause.
 
@@ -13,7 +13,7 @@ Source code: https://github.com/fragletrollet/Ambrosia
 
 ## Install on a Mac (macOS 11 or newer, Intel and Apple silicon)
 **The easy way: the installer**
-1. Close your music program and double-click `Ambrosia-0.10.0-mac-installer.pkg`. The file is not signed with a paid Apple certificate, so macOS stops it. Click Done.
+1. Close your music program and double-click `Ambrosia-0.10.1-mac-installer.pkg`. The file is not signed with a paid Apple certificate, so macOS stops it. Click Done.
 2. Open System Settings > Privacy & Security, scroll down, and click Open Anyway beside the name of the file. Confirm with your password.
 3. The installer opens. Click through it. Customize lets you leave out the VST3, the Audio Unit or the program.
 4. Start the music program. If Ambrosia isn't there, rescan the plugins.
@@ -21,7 +21,7 @@ Source code: https://github.com/fragletrollet/Ambrosia
 Everything goes into your own home folder, and nothing more needs to be unblocked. The program without a host is in `Applications` in your home folder.
 
 **By hand: the zip**
-1. Unzip `Ambrosia-0.10.0-mac.zip`.
+1. Unzip `Ambrosia-0.10.1-mac.zip`.
 2. In Finder choose Go > Go to Folder and type `~/Library/Audio/Plug-Ins`.
 3. Copy `Ambrosia.vst3` to the folder `VST3`, and `Ambrosia.component` to `Components` (Logic and GarageBand use that one).
 4. The files are not signed by Apple, so macOS blocks them. Open Terminal and paste this line:
@@ -38,6 +38,7 @@ To build it on your own Mac instead: `./build-mac.sh install`. Files built on th
   frequencies and Q under the display (PAGE). VOLUME is the same in both.
 - SAVE stores your own presets, and PAGE after it loads them and the factory sounds. See Presets below.
 - Oscillator models: click a teal or pink symbol, or the light between them for the third (amber) bank.
+- The version number: press MIDI, or click the name AMBROSIA on the panel.
 
 ### Setting up modulation
 Think of a cable with an attenuverter: a source goes in, the knob sets how much, and in which direction.

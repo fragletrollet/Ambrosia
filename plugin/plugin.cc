@@ -40,7 +40,7 @@ class XxlPlugin : public Plugin {
   const char* getDescription() const override { return "Sixteen-voice synthesizer, the software version of a DIY hardware design"; }
   const char* getMaker() const override { return "Unknown Cause"; }
   const char* getLicense() const override { return "GPL-3.0-or-later"; }
-  uint32_t getVersion() const override { return d_version(0, 10, 0); }
+  uint32_t getVersion() const override { return d_version(0, 10, 1); }
 
   void initParameter(uint32_t i, Parameter& q) override {
     if (i >= uint32_t(kNumHost)) {

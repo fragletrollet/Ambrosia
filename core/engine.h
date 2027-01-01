@@ -22,6 +22,11 @@ class Engine : private NoteSink {
   // The song position of the music program. valid = false: there is none, the sequencer uses its own clock.
   void SetHost(bool valid, float bpm, double beats, bool playing);
   void Render(float* left, float* right);          // kBlock samples
+  // The two halves of Render that the controller of the instrument needs: it makes no sound. Every 250 microseconds
+  // Control, then MoveEffects, which leaves the effects and the master EQ as they are to be in params(0) until Done.
+  void Control();
+  int MoveEffects();                               // returns who plays SEED: -1 = nobody, otherwise 0 or 1
+  void Done();
   void AllNotesOff();
 
   int SoundingMask() const;                        // bit n = voice n+1, for the panel's lights
@@ -68,6 +73,7 @@ class Engine : private NoteSink {
   bool Own() const { return !host_ || part_[0].params[SEQ_CLOCK] > .5f; }
 
   Zeroed<Part> part_;
+  bool run_; double span_; float knobs_[EQ_ON - FX_DENSITY];
   Zeroed<Voice> voice_;
   Zeroed<AnalogVoice> analog_;
   Zeroed<Effects> effects_;

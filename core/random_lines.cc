@@ -63,6 +63,7 @@ void RandomLines::Init(uint32_t seed) {
     scale.num_degrees = s == 3 ? 7 : 12;
     for (int i = 0; i < scale.num_degrees; ++i) { scale.degree[i].voltage = kVolts[kTable[s]][i]; scale.degree[i].weight = kWeights[s][i]; }
     d->xy.LoadScale(s, scale);
+    d->xy.LoadScale(3, s, scale);          // the fourth output is not used, but is worked out too, and reads outside its scale if it has none
   }
   d->position = 0;
 }

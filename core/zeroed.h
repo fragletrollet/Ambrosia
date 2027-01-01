@@ -12,7 +12,11 @@ template <class T> class Zeroed {
  public:
   explicit Zeroed(int count = 1) : count_(count), p_(static_cast<T*>(calloc(count, sizeof(T)))) {
     static_assert(alignof(T) <= alignof(std::max_align_t), "calloc is not enough");
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)
     if (!p_) throw std::bad_alloc();
+#else
+    if (!p_) abort();
+#endif
     for (int i = 0; i < count_; ++i) new (p_ + i) T;
   }
   ~Zeroed() { for (int i = count_; i--;) p_[i].~T(); free(p_); }

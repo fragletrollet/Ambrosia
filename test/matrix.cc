@@ -54,5 +54,17 @@ int main() {
     g.Set(STEP5_CHANCE, 1); g.Set(STEP5_BRANCH, B_KNOBS); g.Run(1.5); float low = 1; for (int v = 0; v < 16; ++v) if (g.e.key_[v] >= 128 && g.e.voice_[v].active()) low = std::min(low, Cutoff(v)); printf("  step 5 with its branch: %.2f\n", low); Check("a branch picks the other value", fabsf(low - .1f) < .02f); }
   { Rig g; g.Set(VEQ_LOMID, .5f); g.Set(VEQ_LOMID_F, .2f); g.Wheel(127); g.Slot(0, SRC_WHEEL, "VOICE LO MID HZ", .5f); g.Set(EQ_HIMID, .5f); g.Slot(1, SRC_WHEEL, "MASTER HI MID HZ", .2f); g.Note(50, 100); g.Run(.3); int v = 0; while (!g.e.voice_[v].active()) ++v;
     printf("  voice EQ band: %.3f\n", g.e.voice_[v].eq_[1].f); Check("the matrix moves the frequency of an EQ band", fabsf(g.e.voice_[v].eq_[1].f - .7f) < .01f && g.e.Get(HostIndex(0, VEQ_LOMID_F)) == .2f); }
+  { int bad = 0;      // every knob that says it can be locked gets its value, and has its own back afterwards
+    for (int q = 0; q < NUM_PARAMS; ++q) {
+      if (!IsLockable(q) || IsStepNote(q)) continue;
+      Rig g; g.Set(SEQ_MODE, 1); g.Set(LOCK1_STEP, 1); g.Set(LOCK1_TO, q + 1); g.Set(LOCK1_VALUE, 1);
+      const float knob = g.e.Get(HostIndex(0, q)); g.e.SeqStep(0, 0, false);
+      const auto& l = g.e.part_[0].live;
+      if (l.count != 1 || l.at[0].param != q || l.at[0].value != LockedValue(q, 1)) { ++bad; printf("  no lock: %s\n", kParams[q].symbol); }
+      g.e.Restore(0); if (g.e.Get(HostIndex(0, q)) != knob) { ++bad; printf("  not put back: %s\n", kParams[q].symbol); }
+    }
+    Check("every lockable knob can be locked", !bad); }
+  { Rig g; g.Set(VEQ_LOMID, .5f); g.Set(VEQ_LOMID_F, .2f); g.Set(SEQ_MODE, 1); g.Set(SEQ_CLOCK, 1); g.Set(SEQ_PLAY, 1); g.Set(STEP1_ON, 1); g.Set(STEP1_GATE, 1); g.Set(LOCK1_STEP, 1); g.Set(LOCK1_TO, VEQ_LOMID_F + 1); g.Set(LOCK1_VALUE, .8f); g.Run(.1);
+    int v = 0; while (v < 15 && !g.e.voice_[v].active()) ++v; printf("  voice EQ band of the step: %.3f\n", g.e.voice_[v].eq_[1].f); Check("a lock moves a band of the voice EQ", fabsf(g.e.voice_[v].eq_[1].f - .8f) < .02f); }
   printf("%d failures\n", fails); return fails != 0;
 }

@@ -251,21 +251,29 @@ void Engine::SeqStep(int k, int step, bool branch) {
   Restore(k);
   if (step >= 0) {
     p.entered = true; p.played = false; p.live.count = 0;
+    const float* from[kMaxLocks];
     for (int pass = 0; pass <= int(branch); ++pass)
       for (int i = 0; i < kNumLocks; ++i) {
         const float* l = p.params + LOCK1_STEP + i * kLockStride;
-        const int at = int(l[L_STEP]) - 1, to = int(l[L_TO]) - 1;
-        if (at != step + 16 * pass || to < 0 || to >= NUM_PARAMS || !IsLockable(to) || to >= STEP1_ON) continue;
-        const ParamInfo& q = kParams[to];
-        const float now = IsPartParam(to) ? p.params[to] : part_[0].params[to];
-        float place = l[L_VALUE] >= 0 ? l[L_VALUE] : (now - q.min) / (TopOf(to) - q.min);
-        if (l[L_RANDOM] > 0) place += l[L_RANDOM] * p.sequencer.Also(p.params, to);
+        if (l[L_STEP] != float(step + 16 * pass + 1)) continue;
+        const int to = int(l[L_TO]) - 1;
+        if (to < 0 || to >= NUM_PARAMS || !IsLockable(to) || IsStepNote(to)) continue;
         int n = 0;
         while (n < p.live.count && p.live.at[n].param != to) ++n;
         if (n == kMaxLocks) continue;
         if (n == p.live.count) ++p.live.count;
-        p.live.at[n].param = short(to); p.live.at[n].value = LockedValue(to, place);
+        p.live.at[n].param = short(to); from[n] = l;
       }
+    // Worked out once for each knob, also where the branch has the last word.
+    for (int n = 0; n < p.live.count; ++n) {
+      const float* l = from[n];
+      const int to = p.live.at[n].param;
+      const ParamInfo& q = kParams[to];
+      const float now = IsPartParam(to) ? p.params[to] : part_[0].params[to];
+      float place = l[L_VALUE] >= 0 ? l[L_VALUE] : (now - q.min) / (TopOf(to) - q.min);
+      if (l[L_RANDOM] > 0) place += l[L_RANDOM] * p.sequencer.Also(p.params, to);
+      p.live.at[n].value = LockedValue(to, place);
+    }
   }
   Move(k);
 }
@@ -280,19 +288,32 @@ void Engine::Move(int k) {
     p.saved[p.num_saved++] = { short(to), p.params[to] };
     p.params[to] = p.live.at[i].value;
   }
+  // The values of the steps are in range already.
   const MatrixPlan& m = p.shared.matrix;
   p.add = { 0, 0, 0, 0 };
-  for (int i = 0; i < m.num_shared; ++i) {
-    const MatrixPlan::Row& r = m.shared[i];
-    const float by = r.amount * r.depth * Value(k, r.source);
-    if (r.param < 0) { (r.param == ALL_TRANSPOSE ? p.add.transpose : r.param == ALL_LENGTH ? p.add.length : r.param == ALL_VELOCITY ? p.add.velocity : p.add.chance) += by; continue; }
-    if (!IsPartParam(r.param)) continue;
-    int s = 0;
-    while (s < p.num_saved && p.saved[s].param != r.param) ++s;
-    if (s == p.num_saved) p.saved[p.num_saved++] = { r.param, p.params[r.param] };
-    p.params[r.param] += by;
+  if (m.num_shared) {
+    const float* const sequencer = p.sequencer.sources();
+    const Voice* const voice = p.count ? &voice_[p.first + std::max(0, p.last)] : nullptr;
+    for (int i = 0; i < m.num_moved; ++i) {
+      const int to = m.moved[i].param;
+      p.saved[p.num_saved++] = { short(to), p.params[to] };      // put back in reverse, so a knob may be here twice
+    }
+    for (int i = 0; i < m.num_shared; ++i) {
+      const MatrixPlan::Row& r = m.shared[i];
+      if (r.param >= 0 && m.at[i] < 0) continue;                 // see MoveShared
+      const int s = r.source;
+      const float value = s >= SRC_STEP_CV1 ? sequencer[s - SRC_STEP_CV1] : s == SRC_WHEEL ? p.shared.wheel : s == SRC_PRESSURE ? p.shared.pressure : voice ? voice->source(s) : 0;
+      const float by = r.amount * r.depth * value;
+      if (r.param >= 0) p.params[r.param] += by;
+      else (r.param == ALL_TRANSPOSE ? p.add.transpose : r.param == ALL_LENGTH ? p.add.length : r.param == ALL_VELOCITY ? p.add.velocity : p.add.chance) += by;
+    }
+    for (int i = 0; i < m.num_moved; ++i) {
+      const MatrixPlan::Moved& q = m.moved[i];
+      float& v = p.params[q.param];
+      v = v < q.min ? q.min : v > q.top ? q.top : v;
+      if (q.round) v = roundf(v);
+    }
   }
-  for (int s = 0; s < p.num_saved; ++s) { float& v = p.params[p.saved[s].param]; v = InRange(p.saved[s].param, v); }
   p.keys_chance = p.params[KEYS_CHANCE];
 }
 void Engine::Restore(int k) {
@@ -336,7 +357,7 @@ int Engine::MoveShared(float* saved) {
   return seed;
 }
 
-void Engine::Render(float* left, float* right) {
+void Engine::Control() {
   const float* params = part_[0].params;
   ShareVoices();
   const double tempo = Own() ? params[SEQ_TEMPO] : host_bpm_, span = tempo / 60.0 * kBlock / kRate;
@@ -359,11 +380,27 @@ void Engine::Render(float* left, float* right) {
     // A step without a note gives its values to everything that still sounds.
     if (p.entered && !p.played && p.live.count) for (int v = p.first; v < p.first + p.count; ++v) lock_[v] = p.live;
   }
+  for (int k = 0; k < kNumParts; ++k)
+    for (int v = part_[k].first; v < part_[k].first + part_[k].count; ++v) if (!voice_[v].active()) owner_[v] = k;
+  run_ = run; span_ = span;
+}
+
+int Engine::MoveEffects() { return MoveShared(knobs_); }
+
+void Engine::Done() {
+  std::copy(knobs_, knobs_ + EQ_ON - FX_DENSITY, part_[0].params + FX_DENSITY);
+  for (int k = 0; k < kNumParts; ++k) Restore(k);
+  for (int k = 0; k < kNumParts; ++k) part_[k].shared.beats += span_;
+  if (run_ && Own()) own_beats_ += span_;
+  if (host_playing_) host_beats_ += span_;
+}
+
+void Engine::Render(float* left, float* right) {
+  const float* params = part_[0].params;
+  Control();
   float fx_l[kBlock] = { 0 }, fx_r[kBlock] = { 0 };
   std::fill(left, left + kBlock, 0.0f);
   std::fill(right, right + kBlock, 0.0f);
-  for (int k = 0; k < kNumParts; ++k)
-    for (int v = part_[k].first; v < part_[k].first + part_[k].count; ++v) if (!voice_[v].active()) owner_[v] = k;
   for (int v = 0; v < kNumVoices; ++v) {
     Part& p = part_[owner_[v]];
     if (!voice_[v].active()) { voice_[v].IdleModulators(p.params, p.shared); level_[v] = -1; continue; }
@@ -386,13 +423,11 @@ void Engine::Render(float* left, float* right) {
       fx_l[i] += send * l[i]; fx_r[i] += send * r[i];
     }
   }
-  float knobs[EQ_ON - FX_DENSITY];
-  const int seed = MoveShared(knobs);
+  const int seed = MoveEffects();
   effects_->Process(params, seed, fx_l, fx_r, kBlock);
   for (int i = 0; i < kBlock; ++i) { left[i] += fx_l[i]; right[i] += fx_r[i]; }
   eq_.Process(params, left, right, kBlock);
-  std::copy(knobs, knobs + EQ_ON - FX_DENSITY, part_[0].params + FX_DENSITY);
-  for (int k = 0; k < kNumParts; ++k) Restore(k);
+  Done();
   const float target = params[VOLUME] * params[VOLUME] * 2.0f;
   for (int i = 0; i < kBlock; ++i) {
     volume_ += .002f * (target - volume_);
@@ -401,9 +436,6 @@ void Engine::Render(float* left, float* right) {
       *o = a < .8f ? x : (x < 0 ? -1.0f : 1.0f) * (.8f + .2f * (1.0f - expf((.8f - a) / .2f)));
     }
   }
-  for (int k = 0; k < kNumParts; ++k) part_[k].shared.beats += span;
-  if (run && Own()) own_beats_ += span;
-  if (host_playing_) host_beats_ += span;
 }
 
 int Engine::SoundingMask() const {

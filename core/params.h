@@ -302,6 +302,7 @@ extern const int kNumDestinations;                        // new ones only at th
 enum Branch { B_REST, B_UP, B_DOWN, B_FIFTH, B_ROLL2, B_ROLL3, B_ACCENT, B_RANDOM, B_FIFTH_DOWN, B_ROLL4, B_SOFT, B_PLAY, B_KNOBS, kNumBranches };      // PLAY: the note only comes with the branch. KNOBS: the note does not change
 const int kNumEvery = 36;                                 // "1:2" = the first of two times round, up to 8:8
 void EveryOf(int i, int* which, int* of);
+inline bool IsStepNote(int p) { return p >= STEP1_ON && p <= STEP16_BRANCH; }     // can only be random: see Sequencer::Loosen
 bool IsLockable(int p);                                   // can a step have its own value for it?
 float LockedValue(int p, float place);                    // place: 0..1 of the range that is in use
 float TopOf(int p);                                       // the highest value that means something. max can leave room for later

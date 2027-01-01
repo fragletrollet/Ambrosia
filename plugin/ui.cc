@@ -299,6 +299,7 @@ class XxlUi : public UI {
       snprintf(right, sizeof(right), "%s < %s  %s", kDestinations[d].name, v, how);
     } else if (section_ == S_OSC_A || section_ == S_OSC_B)
       snprintf(right, sizeof(right), "%s", kModelNames[int(value_[section_ == S_OSC_A ? OSC_A_MODEL : OSC_B_MODEL])]);
+    if (section_ == S_MIDI && !right[0]) snprintf(right, sizeof(right), "AMBROSIA %s", XXL_VERSION);      // where the hardware shows it too
     Text(x0, 121.4f + y, left, 3.2f, kText, ALIGN_LEFT, "600");
     Text(x1, 121.4f + y, right, 3.2f, kText, ALIGN_RIGHT, "600");
     beginPath(); rect(x0, 123.5f + y, 73, .2f); fillColor(kLine); fill();
@@ -823,7 +824,7 @@ class XxlUi : public UI {
   void HoldLine(int i, const char* t, float x0, float y) { Text(x0 + 24.6f * (i % 3), (i < 3 ? 126.6f : 131.0f) + y, t, strlen(t) > 19 ? 2.0f : 2.4f, kText, ALIGN_LEFT, "600"); }
 
   // REC while the sequencer plays: a knob that is turned writes the steps that go by.
-  bool Writes(int p) const { return rec_ && hold_ < 0 && drag_ == p && moved_ && position_[value_.part] > 0 && p >= 0 && p < STEP1_ON && IsLockable(p); }
+  bool Writes(int p) const { return rec_ && hold_ < 0 && drag_ == p && moved_ && position_[value_.part] > 0 && p >= 0 && !IsStepNote(p) && IsLockable(p); }
 
   // ---- the modulation matrix ----
   // One list: NEW, then the cables of the panel that are in use, then the slots in use. Rows 0 to 99 are in kCables, 100 and up slots.
@@ -1389,6 +1390,7 @@ class XxlUi : public UI {
     if (ClickLine(x, y)) { repaint(); return true; }
     press_y_ = ev.pos.getY(); shift_key_ = ev.mod & kModifierShift;
     if (Button(x, y)) { repaint(); return true; }
+    if (fabsf(x - panel::kDisplayX) < 40 && y > panel::kDisplayY + 13 && y < panel::kDisplayY + 30) { hello_until_ = -1; repaint(); return true; }      // the name on the panel: the version
     return false;
   }
 

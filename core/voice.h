@@ -34,7 +34,10 @@ struct MatrixPlan {
   struct Row { short slot, source, param; bool curved; float amount, depth; } row[kNumSlots];
   struct Knob { short param; bool limit; float min, max; } knob[kNumSlots];
   Row shared[kNumSlots];             // those that move what exists once: see Engine::Move
-  int rows, knobs, num_shared;
+  // The knobs of the part that `shared` moves, each once, with what InRange needs. at: for each row its knob here, or -1.
+  struct Moved { short param; bool round; float min, top; } moved[kNumSlots];
+  signed char at[kNumSlots];
+  int rows, knobs, num_shared, num_moved;
   uint32_t used;                     // bit n = slot n+1
   void Make(const float* params);    // all parameters of the part
 };

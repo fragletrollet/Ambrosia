@@ -10,9 +10,9 @@
 
 | | |
 |---|---|
-| **Windows**, 64 bit: VST3 and standalone | [Ambrosia-0.10.0-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.0-windows.zip) |
-| **Mac installer**, macOS 11 or newer, Intel and Apple silicon: VST3, AU and standalone | [Ambrosia-0.10.0-mac-installer.pkg](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.0-mac-installer.pkg) |
-| **Mac zip**, the same files to copy by hand | [Ambrosia-0.10.0-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.0-mac.zip) |
+| **Windows**, 64 bit: VST3 and standalone | [Ambrosia-0.10.1-windows.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-windows.zip) |
+| **Mac installer**, macOS 11 or newer, Intel and Apple silicon: VST3, AU and standalone | [Ambrosia-0.10.1-mac-installer.pkg](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-mac-installer.pkg) |
+| **Mac zip**, the same files to copy by hand | [Ambrosia-0.10.1-mac.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-mac.zip) |
 | **Manual** | [Ambrosia-manual.pdf](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-manual.pdf) |
 
 The files are not signed, so Windows and macOS will warn you. Here is how to install on [Windows](GUIDE.md#install-on-windows-64-bit) and on a [Mac](GUIDE.md#install-on-a-mac-macos-11-or-newer-intel-and-apple-silicon).
@@ -26,7 +26,11 @@ This is an early version. It passes automatic plugin tests on both systems, but 
 - **SOURCE in EFFECTS and EQ,** and the sequencer as a source and a destination in the matrix.
 - **Fixed:** the right mouse button did nothing in 0.9.1. In rare cases, a very early note silenced the plugin until it was loaded again.
 
-**Known fault in 0.10.0:** a lock on the frequency or Q of the voice EQ shows on the display, but does nothing. It will be fixed in the next version.
+![The plugin with step 7 held: TIMBRE gets its own randomness on that step](docs/images/ambrosia-parameter-lock.png)
+
+*Step 7 is held, and turning TIMBRE gives that step its own randomness.*
+
+**Fixed in 0.10.1:** in 0.10.0, a lock on the frequency or Q of the voice EQ showed on the display, but did nothing. If you have 0.10.0, install the new version over it. To see which version you have, press MIDI or click the name AMBROSIA on the panel. If no number appears, it is older than 0.10.1.
 
 Songs and presets from 0.9.1 open as before, with one exception. If a song automates the source or destination of a matrix slot, or the "Branch to" of a step, that automation lands on other values and must be recorded again.
 
@@ -69,7 +73,7 @@ The front panel can still change. What did you reach for that wasn't there? Wher
 
 This repository holds the source code of the plugin. [GUIDE.md](GUIDE.md) has the details: how to use the panel, [how to build it](GUIDE.md#building), and what is original and what is modelled.
 
-[Ambrosia-0.10.0-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.0-source.zip) also contains the exact versions of the other open-source code it is built on.
+[Ambrosia-0.10.1-source.zip](https://github.com/fragletrollet/Ambrosia/raw/downloads/Ambrosia-0.10.1-source.zip) also contains the exact versions of the other open-source code it is built on.
 
 ## Licence and credits
 

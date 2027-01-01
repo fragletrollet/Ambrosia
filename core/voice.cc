@@ -349,13 +349,22 @@ void Voice::Matrix(const MatrixPlan& m) {
 }
 
 void MatrixPlan::Make(const float* params) {
-  rows = knobs = num_shared = 0; used = 0;
+  rows = knobs = num_shared = num_moved = 0; used = 0;
   for (int i = 0; i < kNumSlots; ++i) {
     const float* s = params + SlotParam(i);
     const int from = int(s[0]), to = int(s[1]);
     if (from <= SRC_OFF || from >= NUM_SLOT_SOURCES || to <= 0 || to >= kNumDestinations) continue;
     const Destination& d = kDestinations[to];
-    if (IsShared(d.param)) { shared[num_shared++] = { short(i), short(from), d.param, false, d.amount, s[2] }; continue; }
+    if (IsShared(d.param)) {
+      int k = -1;
+      if (d.param >= 0 && IsPartParam(d.param)) {
+        for (k = 0; k < num_moved && moved[k].param != d.param; ++k) {}
+        if (k == num_moved) moved[num_moved++] = { d.param, IsStepped(kParams[d.param].kind) && kParams[d.param].kind != K_ONOFF, kParams[d.param].min, TopOf(d.param) };
+      }
+      at[num_shared] = (signed char)k;
+      shared[num_shared++] = { short(i), short(from), d.param, false, d.amount, s[2] };
+      continue;
+    }
     used |= 1u << i;
     const short param = d.param < kNumOld ? d.param : short(kNumOld + d.param - VEQ_LOW_F);      // where the voice keeps it
     row[rows++] = { short(i), short(from), param, d.amount > 2, d.amount, s[2] };
