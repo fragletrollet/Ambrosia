@@ -106,7 +106,7 @@ std::string Folder() { return Root().u8string(); }
 void OpenFolder() {
   std::error_code e;
   if (Root().empty()) return;
-  fs::create_directories(FolderOf(SOUND), e); fs::create_directories(FolderOf(SETUP), e);
+  fs::create_directories(FolderOf(SOUND), e); fs::create_directories(FolderOf(SETUP), e); fs::create_directories(Root() / "Waves", e); fs::create_directories(Root() / "Radio", e);
 #if defined(_WIN32)
   ShellExecuteW(NULL, L"open", Root().c_str(), NULL, NULL, SW_SHOWNORMAL);
 #elif defined(__APPLE__)
@@ -115,6 +115,22 @@ void OpenFolder() {
     LSOpenCFURLRef(url, NULL); CFRelease(url);
   }
 #endif
+}
+
+static std::string Lower(std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
+static void Sort(std::vector<std::string>* names) {
+  std::sort(names->begin(), names->end(), [&](const std::string& a, const std::string& b) { const std::string x = Lower(a), y = Lower(b); return x != y ? x < y : a < b; });
+}
+std::vector<std::string> ListWaves() {
+  std::vector<std::string> names;
+  std::error_code e;
+  if (Root().empty()) return names;
+  for (fs::directory_iterator i(Root() / "Waves", e), end; !e && i != end && names.size() < 2000; i.increment(e)) {
+    const std::string n = i->path().filename().u8string();
+    if (n.size() > 4 && n[0] != '.' && Lower(n.substr(n.size() - 4)) == ".wav") names.push_back(n);
+  }
+  Sort(&names);
+  return names;
 }
 
 std::vector<std::string> List(Kind k) {
@@ -126,8 +142,7 @@ std::vector<std::string> List(Kind k) {
     for (const std::string ending : { Ending(k), OldEnding(k) })
       if (n.size() > ending.size() && n[0] != '.' && !n.compare(n.size() - ending.size(), ending.size(), ending)) names.push_back(n.substr(0, n.size() - ending.size()));
   }
-  auto lower = [](std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; };
-  std::sort(names.begin(), names.end(), [&](const std::string& a, const std::string& b) { const std::string x = lower(a), y = lower(b); return x != y ? x < y : a < b; });
+  Sort(&names);
   names.erase(std::unique(names.begin(), names.end()), names.end());       // replaced by a newer one
   return names;
 }
@@ -135,7 +150,7 @@ std::vector<std::string> List(Kind k) {
 static bool Get(const fs::path& path, std::string* text) {
   std::error_code e;
   const auto size = fs::file_size(path, e);
-  if (e || size > 1000000) return false;
+  if (e || size > 4000000) return false;
   std::ifstream f(path, std::ios::binary);
   text->assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
   return !f.bad() && !text->empty();
@@ -154,11 +169,40 @@ static bool Put(const fs::path& path, const std::string& text, bool keep) {
 }
 
 bool Read(Kind k, const std::string& name, std::string* text) { return Get(File(k, name), text) || Get(FolderOf(k) / fs::u8path(name + OldEnding(k)), text); }
+bool ReadWaves(const std::string& file, std::string* bytes) { return Get(Root() / "Waves" / fs::u8path(file), bytes); }
 bool Write(Kind k, const std::string& name, const std::string& text) { return Put(File(k, name), text, true); }
+static fs::path Existing(Kind k, const std::string& name) { std::error_code e; const fs::path p = File(k, name); return fs::exists(p, e) ? p : FolderOf(k) / fs::u8path(name + OldEnding(k)); }
+bool Rename(Kind k, const std::string& from, const std::string& to) {
+  std::error_code e;
+  if (Root().empty() || to.empty()) return false;
+  const fs::path was = Existing(k, from); fs::path now = FolderOf(k) / fs::u8path(to); now += was.extension();
+  for (const fs::path& p : { File(k, to), FolderOf(k) / fs::u8path(to + OldEnding(k)) }) if (fs::exists(p, e) && !fs::equivalent(p, was, e)) return false;      // the same file: only capitals change
+  fs::rename(was, now, e);
+  return !e;
+}
+bool Delete(Kind k, const std::string& name) {
+  std::error_code e;
+  if (Root().empty()) return false;
+  const fs::path was = Existing(k, name), folder = Root() / "Deleted" / (k == SOUND ? "Sounds" : "Setups");
+  fs::create_directories(folder, e);
+  for (int i = 1; i < 10000; ++i) {
+    fs::path to = folder / fs::u8path(i == 1 ? name : name + " (" + std::to_string(i) + ")"); to += was.extension();
+    if (fs::exists(to, e)) continue;
+    fs::rename(was, to, e);
+    return !e;
+  }
+  return false;
+}
+std::set<std::string> Favourites() {
+  std::set<std::string> all; std::string t;
+  if (!Root().empty() && Get(Root() / "Favourites.txt", &t)) for (size_t at = 0; at < t.size();) { const size_t end = std::min(t.find('\n', at), t.size()); if (end > at) all.insert(t.substr(at, end - at)); at = end + 1; }
+  return all;
+}
+bool KeepFavourites(const std::set<std::string>& all) { std::string t; for (const std::string& s : all) t += s + "\n"; return Put(Root() / "Favourites.txt", t, false); }
 bool ReadSession(std::string* text) { return !Root().empty() && (Get(Root() / "Last session.ambsetup", text) || Get(Root() / "Last session.xxlsetup", text)); }
 bool WriteSession(const std::string& text) { return Put(Root() / "Last session.ambsetup", text, false); }
 double WindowSize() { std::string t; return !Root().empty() && Get(Root() / "Window.txt", &t) ? std::min(1.0, std::max(0.0, atof(t.c_str()))) : 0; }
-bool HelpOn() { std::string t; return !Root().empty() && Get(Root() / "Help.txt", &t) && t[0] == '1'; }
+bool HelpOn() { std::string t; return Root().empty() || !Get(Root() / "Help.txt", &t) || t[0] == '1'; }      // on until somebody turns it off
 void KeepHelp(bool on) { Put(Root() / "Help.txt", on ? "1" : "0", false); }
 void KeepWindowSize(double size) { Put(Root() / "Window.txt", std::to_string(size), false); }
 

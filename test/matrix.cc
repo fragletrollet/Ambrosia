@@ -84,5 +84,56 @@ int main() {
     printf("  the wheel opens RANDOM: %zu pitches from one key\n", pitch.size()); Check("the matrix moves RANDOM for played notes too", pitch.size() > 5);
     g.Set(SEQ_PLAY, 1); g.Set(CHAIN_TIMING, 1); for (int i = 0; i < 200; ++i) { g.Note(40 + i % 17, i % 3 ? 100 : 0); g.Run(.01); } for (int i = 0; i < 17; ++i) g.Note(40 + i, 0); g.Note(60, 0); g.Note(62, 0); g.Set(SEQ_PLAY, 0); g.Run(3);
     bool gates = false; for (int v = 0; v < 16; ++v) gates |= g.e.voice_[v].gate(); Check("nothing hangs after all of that", !gates); }
+  { // lines that open and close other lines. The far band of the voice EQ shows what arrives.
+    auto F = [](Rig& g) { int v = 0; while (v < 15 && !g.e.voice_[v].active()) ++v; return g.e.voice_[v].eq_[1].f; };
+    auto Start = [](Rig& g) { g.Set(VEQ_LOMID, .5f); g.Set(VEQ_LOMID_F, .2f); g.Set(ENV1_TIME3, 1); g.Wheel(127); };
+    Rig g; Start(g); g.Slot(4, SRC_WHEEL, "VOICE LO MID HZ", 0); g.Slot(2, SRC_VELOCITY, "LINE 5 DEPTH", .5f); g.Note(50, 127); g.Run(.3);
+    const float half = F(g); g.Slot(2, SRC_VELOCITY, "LINE 5 DEPTH", 0); g.Run(.3); const float shut = F(g); g.Slot(4, SRC_WHEEL, "VOICE LO MID HZ", .3f); g.Slot(2, SRC_VELOCITY, "LINE 5 DEPTH", -.4f); g.Run(.3); const float turned = F(g);
+    printf("  a line opens another: band at %.3f, shut %.3f, upside down %.3f\n", half, shut, turned);
+    Check("a line moves the depth of another: open, shut and upside down", fabsf(half - .7f) < .01f && fabsf(shut - .2f) < .01f && fabsf(turned - .1f) < .01f && g.e.Get(HostIndex(0, SlotParam(4) + 2)) == .3f);
+    Rig h; Start(h); h.Slot(0, SRC_WHEEL, "VOICE LO MID HZ", 0); h.Slot(7, SRC_WHEEL, "LINE 1 DEPTH", 0); h.Slot(3, SRC_WHEEL, "LINE 8 DEPTH", .5f); h.Slot(1, SRC_WHEEL, "LINE 8 DEPTH", -.1f); h.Note(50, 127); h.Run(.0005); const float at_once = F(h); h.Run(.3); const float chain = F(h);
+    h.Wheel(0); h.Run(.3); const float none = F(h); h.Wheel(127); h.Slot(3, SRC_WHEEL, "LINE 8 DEPTH", 1); h.Slot(1, SRC_WHEEL, "LINE 8 DEPTH", 1); h.Slot(0, SRC_WHEEL, "VOICE LO MID HZ", .5f); h.Run(.3); const float top = F(h);
+    printf("  a chain of three: %.3f, in the first block %.3f, wheel down %.3f, all the way %.3f\n", chain, at_once, none, top);
+    Check("a chain works from its far end, and stops at 100 %", fabsf(chain - .6f) < .01f && fabsf(at_once - .6f) < .01f && fabsf(none - .2f) < .01f && fabsf(top - 1) < .01f);
+    Rig r; Start(r); r.Slot(0, SRC_WHEEL, "VOICE LO MID HZ", .2f); r.Slot(1, SRC_WHEEL, "LINE 3 DEPTH", 1); r.Slot(2, SRC_WHEEL, "LINE 2 DEPTH", 1); r.Slot(3, SRC_WHEEL, "LINE 4 DEPTH", 1); r.Slot(4, SRC_WHEEL, "LINE 20 DEPTH", 1); r.Note(50, 127); r.Run(.3);
+    const MatrixPlan& m = r.e.part_[0].shared.matrix; Check("loops, and a line that opens nothing, are left out", fabsf(F(r) - .4f) < .01f && m.rows == 1 && !m.deep && !m.deep_shared);
+    Rig s; s.Set(SEQ_CLOCK, 1); s.Set(SEQ_PLAY, 1); s.Slot(0, SRC_WHEEL, "SEQ TRANSPOSE", 0); s.Slot(1, SRC_WHEEL, "LINE 1 DEPTH", .5f); s.Slot(2, SRC_WHEEL, "FX A REVERB", 0); s.Slot(3, SRC_WHEEL, "LINE 3 DEPTH", .25f); s.Set(FX_REVERB, .1f); s.Wheel(127); s.On(1); s.Run(.1);
+    float saved[NUM_PARAMS]; s.e.MoveShared(saved); const float reverb = s.e.part_[0].params[FX_REVERB]; std::copy(saved, saved + EQ_ON - FX_DENSITY, s.e.part_[0].params + FX_DENSITY);
+    const float note = s.e.voice_[s.e.part_[0].first + s.e.part_[0].last].note(); printf("  the sequencer %.0f notes up, REVERB at %.2f\n", note - 48, reverb);
+    Check("the same for lines that move the sequencer and the effects", fabsf(note - 60) < .5f && fabsf(reverb - .35f) < .01f);
+    Rig o; Start(o); o.Set(SEQ_CLOCK, 1); o.Set(SEQ_PLAY, 1); o.On(1); o.P().step[0].length = 1; o.Slot(0, SRC_WHEEL, "VOICE LO MID HZ", 0); o.Slot(1, SRC_WHEEL, "LINE 1 DEPTH", 0); o.Lock(1, SLOT2_AMT, .75f); o.Run(.1);
+    Check("a step sets the depth of a line that opens another", fabsf(F(o) - .7f) < .02f && o.e.part_[0].shared.matrix.row[1].depth == 0); }
+  { // the attenuverters of the panel: velocity closes that of the envelope at the cutoff, and so on
+    Rig g; g.Note(50, 127); bool all = true;
+    for (const char* to : { "A TIMBRE DEPTH", "A MORPH DEPTH", "B TIMBRE DEPTH", "B MORPH DEPTH", "A VCA CV", "B VCA CV", "RM VCA CV", "POST VCA CV", "FILTER MOD", "AMP ENV", "AMP MOD", "PAN MOD" }) all &= Dest(to) && !IsShared(kDestinations[Dest(to)].param) && kDestinations[Dest(to)].param < kNumOld;
+    Rig a; a.Set(AMP_LEVEL, 0); a.Set(AMP_ENV, 0); a.Set(AMP_FX, 0); a.Set(ENV1_TIME3, 1); a.Note(50, 127); a.Run(.2); const double quiet = a.Run(.2); a.Slot(0, SRC_WHEEL, "AMP ENV", 1); a.Wheel(127); a.Run(.1); const double loud = a.Run(.2); a.Wheel(0); a.Run(.3); const double again = a.Run(.2);
+    printf("  the wheel opens ENV in AMP: %.4f, %.4f, and shut again %.4f\n", quiet, loud, again); Check("the attenuverters of the panel can be moved", all && loud > 20 * quiet + .001 && again < .05 * loud); }
+  { // 16 or 32 voices
+    auto Keys = [](Rig& g, int n, int velocity) { for (int i = 0; i < n; ++i) g.Note(30 + i, velocity); g.Run(.02); };
+    auto Count = [](Rig& g) { int n = 0; for (int v = 0; v < g.e.voices_; ++v) n += g.e.voice_[v].active() && g.e.voice_[v].gate(); return n; };
+    Rig g, h; for (Rig* r : { &g, &h }) { r->Set(ENV1_TIME3, 1); r->Set(ENV1_TIME4, 0); } h.Set(VOICE_TOTAL, 1);
+    Keys(g, 40, 100); Keys(h, 40, 100); const int a = Count(g), b = Count(h), lights = __builtin_popcount(h.e.SoundingMask()); h.Set(VOICE_TOTAL, 0); h.Run(.02); const int c = Count(h); h.Set(VOICE_TOTAL, 1); h.Run(.02); const int d = Count(h);
+    Keys(h, 40, 0); h.Run(.3); const int left = Count(h) + __builtin_popcount(h.e.SoundingMask());
+    printf("  40 keys: %d voices, or %d; back to 16: %d, and 32 again: %d; let go: %d\n", a, b, c, d, left); Check("32 voices sound, and none is left over", a == 16 && b == 32 && lights == 16 && c == 16 && d == 16 && !left);
+    Rig p; p.Set(VOICE_TOTAL, 1); p.Set(VOICE_COUNT, 4); p.Set(VOICE_COUNT, 3, 1); p.Set(VOICE_MODE, 1, 1); p.Set(PART_CHANNEL, 2, 1); p.Set(ENV1_TIME3, 1); Keys(p, 20, 100); { const uint8_t m[3] = { 0x91, 40, 100 }; p.e.Midi(m, 3); } p.Run(.02);
+    bool own = true; for (int v = 0; v < 32; ++v) if (p.e.voice_[v].active()) own &= v % 16 < 4 ? p.e.owner_[v] == 0 : v >= 4 && v < 7 && p.e.owner_[v] == 1;
+    printf("  4 voices and a stack of 3, twice as many: %d and %d\n", p.e.part_[0].count, p.e.part_[1].count); Check("a part gets twice its own voices, a stack stays", own && p.e.part_[0].count == 8 && p.e.part_[1].count == 3 && Count(p) == 11);
+    { Rig m; m.Set(ENV1_TIME3, 1); m.Set(VOICE_TOTAL, .5f); Keys(m, 40, 100); const int n = Count(m), sounding = m.e.Sounding(); m.Set(VOICE_COUNT, 5); m.Set(VOICE_COUNT, 3, 1); m.Set(VOICE_COUNT, 7, 2); m.Set(VOICE_COUNT, 1, 3); m.Run(.01);
+      int sum = 0, place = 0; for (int i = 0; i < 4; ++i) { const auto& r = m.e.part_[i]; sum += r.count; for (int j = 0; j < r.count; ++j) { const int v = Engine::VoiceAt(r, j); place |= (v < 0 || v >= 32 || v % 16 < r.first || v % 16 >= r.first + r.single); } }
+      char a[32], b[32], c[32]; FormatParam(VOICE_TOTAL, 0, a, 32); FormatParam(VOICE_TOTAL, .5f, b, 32); FormatParam(VOICE_TOTAL, 1, c, 32);
+      printf("  24: %d sound, four parts of 16 together have %d; the choices are %s %s %s\n", n, sum, a, b, c); Check("24 voices, and 0.27's 16 and 32 stay what they were", n == 24 && sounding == 24 && sum == 24 && !place && !strcmp(a, "16") && !strcmp(b, "24") && !strcmp(c, "32")); }
+    Rig q, w; w.Set(VOICE_TOTAL, 1); float most = 0; for (int i = 0; i < 9; ++i) { q.Note(40 + 3 * i, 100); w.Note(40 + 3 * i, 100); }
+    for (int i = 0; i < 2000; ++i) { q.e.Render(q.l, q.r); w.e.Render(w.l, w.r); for (int k = 0; k < kBlock; ++k) most = std::max(most, fabsf(q.l[k] - w.l[k])); }
+    printf("  nine notes with 16 and with 32: biggest difference %.2g\n", most); }
+  // LEVEL of an envelope, a modulator or an LFO: half of it is the same as half of every depth it has. And it can be moved and locked.
+  for (int i = 0; i < 9; ++i) {
+    const int src = i < 5 ? SRC_ENV1 + i : SRC_LFO1 + i - 5, level = ENV1_LEVEL + i; double x[5];
+    for (int way = 0; way < 5; ++way) { Rig g; g.Set(AMP_ENV, 0); g.Set(AMP_LEVEL, 1); g.Set(FILTER_FREQ, .5f); g.Set(FILTER_ENV, 0); g.Set(OSC_A_MODEL, 8); g.Set(ENV1_TIME1, .6f); g.Set(ENV2_TIME1, .6f); g.Set(ENV3_TIME1, .6f); g.Set(OSC_A_TIMBRE_MOD, 0);
+      g.Set(SLOT1_SRC, src); g.Set(SLOT1_DST, 3); g.Set(SLOT1_AMT, way == 1 ? .5f : 1); if (way == 2) g.Set(level, .5f); if (way == 3) { g.Set(level, 1); g.Slot(1, SRC_WHEEL, kDestinations[183 + i].name, -.5f); g.Wheel(127); } if (way == 4) g.Set(level, 0);
+      g.Note(60, 100); g.Run(.25); const Voice* v = NULL; for (int k = 0; k < 16; ++k) if (g.e.voice_[k].active()) v = &g.e.voice_[k]; x[way] = src >= SRC_LFO1 ? g.e.part_[0].sequencer.lfos()[i - 5] : v ? v->source_[src] : 9; }
+    printf("  %s %.3f, half %.3f, by the wheel %.3f, none %.3f\n", kParams[level].name, x[0], x[2], x[3], x[4]);
+    Check("LEVEL", fabs(x[0]) > .01 && x[1] == x[0] && fabs(x[2] - .5 * x[0]) < 1e-5 && fabs(x[3] - .5 * x[0]) < 1e-3 && x[4] == 0 && IsLockable(level) && IsPartParam(level) && !strncmp(kDestinations[183 + i].name, src >= SRC_LFO1 ? "LFO" : i < 3 ? "ENV" : "MOD", 3));
+  }
+  { Rig g; g.P().length = 2; g.On(1); g.On(2); g.Lock(2, LFO1_LEVEL, 0); g.Set(SEQ_PLAY, 1); g.Set(LFO1_RATE, .7f); float with = 0, without = 0; for (int i = 0; i < 4000; ++i) { g.e.Render(g.l, g.r); const float x = fabsf(g.e.part_[0].sequencer.lfos()[0]); if (g.e.position(0) % 2 == 1) with = std::max(with, x); else without = std::max(without, x); } printf("  a step without LFO 1: %.3f and %.3f\n", with, without); Check("LEVEL of an LFO in one step", std::min(with, without) < .001f && std::max(with, without) > .1f); }
   printf("%d failures\n", fails); return fails != 0;
 }

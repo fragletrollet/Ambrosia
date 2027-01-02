@@ -1,4 +1,5 @@
 // Preset files, file names, the folder, and the SEED button of the effects.
+#include <cstring>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +12,9 @@
 #include "core/effects.h"
 #include "core/preset_file.h"
 #include "core/presets.h"
+#include "core/params.h"
+#include "core/dial.h"
+#include "core/radio.h"
 #include "core/zeroed.h"
 #include "plugin/library.h"
 using namespace xxl;
@@ -40,7 +44,7 @@ struct Fx {
 int main() {
   setlocale(LC_ALL, "de_DE.UTF-8");
   std::vector<float> a(kNumHost), b(kNumHost), c(kNumHost);
-  for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); const ParamInfo& q = kParams[p]; a[i] = q.min + Rnd() * (q.max - q.min); if (IsStepped(q.kind)) a[i] = roundf(a[i]); if (p == FX_SEED) a[i] = 0; b[i] = c[i] = DefaultOf(part, p); }
+  for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); const ParamInfo& q = kParams[p]; a[i] = q.min + Rnd() * (q.max - q.min); if (IsStepped(q.kind)) a[i] = roundf(a[i]); if (p == FX_SEED || p == FX2_SEED) a[i] = 0; b[i] = c[i] = DefaultOf(part, p); }
   auto random = [] { auto p = std::make_shared<PartPattern>(); p->length = 1 + rand() % 64; p->rate = rand() % 10;
     for (PatternStep& s : p->step) if (rand() % 3) { s.bits = rand() % 16; s.note = rand() % 97 - 48; s.when = rand() % W_ELSE; s.chord[rand() % 3] = rand() % 49 - 24; s.micro = rand() % 101 - 50; s.velocity = (rand() % 101) / 100.f; s.length = rand() % 9 ? .25f * (1 + rand() % 9) : float(kTie); s.cv[rand() % 2] = Rnd() * 2 - 1; }
     for (int i = 0; i < 300; ++i) { const int to = rand() % NUM_PARAMS; if (IsLockable(to)) p->Put({ short(rand() % 64), short(to), rand() % 9 ? Rnd() : -1, rand() % 2 ? 0 : Rnd(), (unsigned char)(rand() % 3 ? 0 : rand() % kNumWhens) }); }
@@ -54,12 +58,35 @@ int main() {
   for (int i = 0; i < kNumHost; ++i) same = same && fabsf(a[i] - b[i]) < 2e-7f * (1 + fabsf(a[i]));
   Check(same, "a setup comes back as it was");
   Check(WriteSetup(b.data(), back) == setup, "writing it again gives the same file");
+  { const char* const out[] = { "Keys on an old LP", "Gramophone", "Station far away", "Flat batteries", "Ball on a box", "Mice in the wall", "Old breath", "Low water, high water", "Stairs without end", "Bass with a mouth" };
+    std::vector<int> times(kNumPresets); bool right = Listed(0) == 0 && WorldFirst(0) == 0 && WorldFirst(kNumWorlds) == NumListed();
+    for (int i = 0; i < NumListed(); ++i) { ++times[Listed(i)]; const int w = WorldOf(i); right = right && i >= WorldFirst(w) && i < WorldFirst(w + 1); }
+    for (int i = 0; i < kNumPresets; ++i) { bool left = false; for (const char* n : out) left |= !strcmp(n, kPresets[i].name); if (times[i] != !left) { printf("     %s is listed %d times\n", kPresets[i].name, times[i]); right = false; } }
+    Check(right, "every factory sound stands in one collection, but for the ten that are left out"); }
+  { std::vector<float> x(kNumHost), y(kNumHost); bool right = true;
+    for (int part = 0; part < 2; ++part) for (int i = 0; i < NumListed(); ++i) {
+      LoadListed(i, part, x.data()); LoadSound(Listed(i), part, y.data()); const int at = HostIndex(part, SOUND_LEVEL);
+      right = right && fabsf(x[at]) <= 1 && y[at] == 0; x[at] = y[at]; right = right && x == y; }
+    Check(right, "the list loads each sound as it is, and only SOUND LEVEL brings it to the others"); }
+  { int older = 0; bool right = true;      // those that need the static or the stations of the first dial bring it
+    for (int i = 0; i < NumListed(); ++i) { std::vector<float> x(kNumHost); LoadListed(i, 1, x.data()); const int set = StationsOfListed(i, 1, x.data()); if (set == SET_ALL) continue;
+      ++older; const int place = StationSet::Place(x[HostIndex(1, OSC_A_HARMONICS)], StationsOf(set)); if (set == SET_44) { right = right && x[HostIndex(1, OSC_B_RADIO)] == 1 && Drifts(x.data(), 1) && StationSet::Place(x[HostIndex(1, OSC_B_HARMONICS)], 44) == E_LEAVES; continue; } right = right && set == SET_46 && x[HostIndex(1, OSC_A_RADIO)] == 1 && (Drifts(x.data(), 1) || !KeepsStations(x.data(), 1, set)) && (place == V_VINYL || place == V_NUMBERS || place == V_ICE); }
+    Check(older == 7 && right, "six sounds keep the first dial, and one the second"); }
+  { const auto Place = [](const char* name) { int i = 0; while (i < NumListed() && strcmp(kPresets[Listed(i)].name, name)) ++i; return i; };
+    std::vector<float> song(kNumHost); for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); song[i] = DefaultOf(part, p); }
+    int list = SET_ALL; const Bank none; bool others;
+    const auto Pick = [&](const char* name, int part) { std::vector<float> v = song; const int i = Place(name); LoadListed(i, part, v.data()); const int from = StationsOfListed(i, part, v.data());
+      const int to = StationsWith(v.data(), part, from, song.data(), list, none, false, &others); ToAllStations(v.data(), part, from, nullptr, to); for (int k = 0; k < kNumParts; ++k) if (k != part) ToAllStations(v.data(), k, list, nullptr, to); song = v; list = to; return to; };
+    const auto At = [&](int part) { return StationSet::Place(song[HostIndex(part, OSC_A_HARMONICS)], StationsOf(list)); };
+    Check(Pick("Crackle that remembers", 0) == SET_46 && At(0) == V_VINYL && Pick("Waves into cellos", 0) == SET_ALL && At(0) == D_WAVES && Pick("Clockwork log", 0) == SET_ALL && At(0) == D_CLOCKWORK, "the next sound has the dial it was made with");
+    Check(Pick("Crackle that remembers", 0) == SET_46 && Pick("Humming over a bass bow", 1) == SET_46 && At(0) == V_VINYL && At(1) == V_HUMMING, "beside it, a sound with a station that both dials have goes to the older");
+    Check(Pick("Waves into cellos", 1) == SET_ALL && At(0) == D_VINYL && At(1) == D_WAVES, "and one that needs today's dial brings that"); }
   const std::string sound = WriteSound(a.data(), 2);
   Check(ReadSound(sound, 4, c.data()), "a sound of part 3 is read into part 5");
   same = true; bool others = true;
   for (int i = 0; i < kNumHost; ++i) {
     int part, p; FromHost(i, &part, &p);
-    if (part == 4 && (p < kNumOld || (p >= kNumMain && p < SEQ_BRANCH) || (p >= SLOT17_SRC && p < CHAIN_FOR) || p >= LFO1_RATE) && p != VOICE_COUNT) same = same && fabsf(c[i] - a[HostIndex(2, p)]) < 2e-7f * (1 + fabsf(c[i]));
+    if (part == 4 && (p < kNumOld || (p >= kNumMain && p < SEQ_BRANCH) || (p >= SLOT17_SRC && p < CHAIN_FOR) || (p >= LFO1_RATE && p < FX_TYPE) || p >= OSC_MODELS) && p != VOICE_COUNT) same = same && fabsf(c[i] - a[HostIndex(2, p)]) < 2e-7f * (1 + fabsf(c[i]));
     else others = others && c[i] == DefaultOf(part, p);
   }
   Check(same && others, "only the sound of part 5 has changed");
@@ -69,6 +96,20 @@ int main() {
   for (int k = 0; k < 20000; ++k) { std::string s = k % 2 ? setup.substr(0, 2000) + "end\n" : sound; for (int n = 0; n < 4; ++n) s[rand() % s.size()] = char(rand()); ReadSound(s, k % 8, b.data()); if (k % 100 == 1) ReadSetup(s, b.data(), &back); }
   same = true; for (int i = 0; i < kNumHost; ++i) { int part, p; FromHost(i, &part, &p); same = same && b[i] >= kParams[p].min && b[i] <= kParams[p].max; }
   Check(same, "damaged files never give values out of range");
+  // Wavetable banks: as a file, as text, and in a setup.
+  {
+    WaveFile w; w.name = "My bank #2"; for (int i = 0; i < wave::kFileSamples; ++i) w.raw.push_back(int16_t(rand() * 7));
+    std::string file(wave::kFileBytes, 0); wave::WriteFile(w.raw.data(), reinterpret_cast<uint8_t*>(&file[0]));
+    WaveFile x, y; const std::string line = WriteWave(w);
+    Check(file.size() == 32812 && ReadWave(file, w.name, &x) && x.raw == w.raw && ReadWave(line, &y) && y.raw == w.raw && y.name == w.name, "a wavetable bank comes back as it was, from a file and from text");
+    Waves waves, got; waves.at[0] = waves.at[7] = std::make_shared<WaveFile>(w);
+    const std::string with = WriteSetup(a.data(), bank, waves); std::vector<float> v(kNumHost); Bank k;
+    Check(ReadSetup(with, v.data(), &k, &got) && got.at[0] && got.at[7] && !got.at[3] && got.at[7]->raw == w.raw && WriteSetup(v.data(), k, got) == with && WriteSetup(v.data(), k) == WriteSetup(a.data(), bank), "a setup with banks comes back as it was");
+    Check(ReadSetup(WriteSetup(a.data(), bank), v.data(), &k, &got) && !got.at[0] && !got.at[7], "a setup without banks has the ones that are built in");
+    Check(!ReadWave(file.substr(0, 30000), "x", &x) && !ReadWave(file + file, "x", &x) == !ReadWave(file, "x", &x) && !ReadWave(line.substr(1), &y) && !ReadWave(std::string(), &y) && !ReadWave(std::string(), "x", &x) && !ReadWave(line.substr(0, 43693), &y), "half a bank is refused");
+    bool whole = true; for (int n = 0; n < 20000; ++n) { std::string t = file.substr(0, n % 2 ? file.size() : rand() % 200); for (int j = 0; j < 3 && !t.empty(); ++j) t[rand() % std::min<size_t>(t.size(), 60)] = char(rand()); if (ReadWave(t, "x", &x)) whole = whole && x.raw.size() == size_t(wave::kFileSamples); }
+    Check(whole, "damaged wavetable files do no harm");
+  }
   Check(CleanName(" a/b:c ") == "abc" && CleanName("con") == "con 1" && CleanName("COM1") == "COM 1" && CleanName("../..").empty() && CleanName("B\xc3\xb8" "rk") == "Brk" && CleanName("123456789012345678901234").size() == 20, "file names");
 
   std::string text;
@@ -105,6 +146,14 @@ int main() {
     Check(all.size() == 3 && all[2] == "c old" && library::Read(library::SOUND, "c old", &text) && text == "4" && library::Read(library::SOUND, "A two", &text) && text == "2", "files with the old ending are found, the newer one wins");
     { std::ofstream s(fs::u8path(library::Folder()) / "Last session.xxlsetup"); s << "old"; }
     Check(library::ReadSession(&text) && text == "old", "and the last session"); }
+  { namespace fs = std::filesystem; const fs::path root = fs::u8path(library::Folder()); const auto K = library::SOUND; using library::Write; using library::Read;      // what the browser does to files
+    Check(Write(K, "r one", "5") && Write(K, "r two", "6") && !library::Rename(K, "r one", "r two") && Read(K, "r two", &text) && text == "6", "a sound is not renamed onto another");
+    Check(library::Rename(K, "r one", "R One") && Read(K, "R One", &text) && text == "5" && library::List(K).size() == 5, "only the capitals change");
+    Check(library::Rename(K, "c old", "c new") && Read(K, "c new", &text) && text == "4" && fs::exists(root / "Sounds/c new.xxlsound"), "a file with the old ending keeps it");
+    Check(!library::Rename(K, "not there", "x") && !library::Delete(K, "not there"), "what is not there");
+    Check(library::Delete(K, "r two") && Write(K, "r two", "7") && library::Delete(K, "r two") && !Read(K, "r two", &text) && fs::exists(root / "Deleted/Sounds/r two.ambsound") && fs::exists(root / "Deleted/Sounds/r two (2).ambsound"), "deleted sounds are moved, and none is replaced");
+    const std::set<std::string> stars = { "sound user R One", "setup user \xc3\xa6\xc3\xb8" };
+    Check(library::Favourites().empty() && library::KeepFavourites(stars) && library::Favourites() == stars, "favourites"); }
   Check(library::List(library::SETUP).empty() && library::WriteSession("s") && library::ReadSession(&text) && text == "s", "setups and the last session are kept apart");
 
   { Fx f; const double on = f.Level(3); f.Press(.1); f.Level(4); const double off = f.Level(2); f.p[FX_SEED] = 1; f.Level(.5); const double held = f.Level(.8); f.Level(1); f.p[FX_SEED] = 0; const double again = f.Level(3);

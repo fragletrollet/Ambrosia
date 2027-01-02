@@ -1,146 +1,173 @@
 # The one table of help texts. python3 tools/help_texts.py plugin/res/layout.h plugin/tips.h writes the table for the plugin, and
-# stops if a line is too long or a control has none. Also the texts for the display of the hardware, in capitals.
+# stops if a line is too long or a control has none. Written once, as the box at the pointer shows it; the hardware display shows it in capitals.
 # K: names of the controls in plugin/res/layout.h. T: the name printed on the panel. What: always true.
 # Now: the first line whose condition holds is shown under it. Conditions are written for the programmer.
+# Language: engineering terms, units and ranges, as few words as possible. No analogies. See NAMES.md for the names.
 import json, re, sys, os
 MAX=92        # two lines of 46 characters on the 256 x 64 display
 H=[]
 def K(keys, t, what, *now): H.append(dict(keys=keys if isinstance(keys,list) else [keys], title=t, text=what, now=[dict(zip(('if','say'),n)) for n in now]))
-MUTEB=("OSC L LEVEL = 0, its VCA CV depth = 0, RM LEVEL and RM VCA CV depth = 0","YOU DON'T HEAR THIS OSCILLATOR NOW: ITS LEVEL IN MIX / RM IS 0")
+NOSRC='No source assigned. Press SOURCE, select one'
+EMPTY='Slot empty. Turning the knob assigns LFO 1'
+OFF1=('chosen slot is 1 and its source is OFF',NOSRC); OFF2=('chosen slot is 2 or 3 and empty',EMPTY)
+MUTEB=("OSC L LEVEL = 0, its VCA CV depth = 0, RM LEVEL and RM VCA CV depth = 0","Inaudible: LEVEL and VCA CV of this oscillator are 0 in MIX / RM")
 for L in 'AB':
     M=(MUTEB[0].replace(' L ',f' {L} '),MUTEB[1])
-    K(f'{L} frequency','FREQUENCY',f'PITCH OF OSC {L}, IN SEMITONES. FINE TUNING IS ON DISPLAY KNOB 1',M)
-    for n in ('harmonics','timbre','morph'): K(f'{L} {n}',n.upper(),'ONE OF THREE TONE KNOBS. WHAT IT CHANGES DEPENDS ON THE MODEL',M)
-    K(f'{L} model 1-8','MODEL','NEXT SOUND IN THE TEAL COLUMN. YOU CAN ALSO CLICK A SYMBOL',M)
-    K(f'{L} model 9-16','MODEL','NEXT SOUND IN THE PINK COLUMN, THEN 8 MORE WITH AN AMBER LIGHT',M)
-    for n in ('timbre','morph'): K(f'{L} {n} mod','MOD',f'HOW MUCH THE PLUGGED-IN SOURCE MOVES {n.upper()}. MIDDLE = NOTHING, LEFT = UPSIDE DOWN',('chosen slot is 1 and its source is OFF','NOTHING IS PLUGGED IN. PRESS SOURCE AND PICK SOMETHING'),('chosen slot is 2 or 3 and empty','THIS SLOT IS EMPTY. TURN THE KNOB, AND LFO 1 IS PLUGGED IN'),M)
-    K(f'{L} FM','FM','HOW MUCH THE PLUGGED-IN SOURCE BENDS THE PITCH. MIDDLE = NOTHING',('chosen slot is 1 and its source is OFF','NOTHING IS PLUGGED IN. PRESS SOURCE AND PICK SOMETHING'),('chosen slot is 2 or 3 and empty','THIS SLOT IS EMPTY. TURN THE KNOB, AND LFO 1 IS PLUGGED IN'),M)
-for k,n in (('A','OSC A'),('B','OSC B'),('A x B','A TIMES B, THE RING MODULATOR')):
-    K(f'multiply {k} gain','LEVEL',f'HOW MUCH YOU HEAR OF {n}. MIDDLE = SILENT, LEFT = UPSIDE DOWN')
-K('multiply POST gain','LEVEL','A VCA AFTER THE FILTER. FULLY RIGHT = EVERYTHING PASSES, MIDDLE = SILENT',('POST LEVEL = 0 and POST VCA CV depth = 0','THE WHOLE PART IS SILENT, BECAUSE THIS IS IN THE MIDDLE'))
-K([f'multiply {k} mod' for k in ('A','B','A x B','POST')],'VCA CV','HOW MUCH THE PLUGGED-IN SOURCE OPENS THIS VCA. MIDDLE = NOTHING',('chosen slot is 1 and its source is OFF','NOTHING IS PLUGGED IN. PRESS SOURCE AND PICK SOMETHING'),('chosen slot is 2 or 3 and empty','THIS SLOT IS EMPTY. TURN THE KNOB, AND LFO 1 IS PLUGGED IN'))
-K('filter frequency','FREQUENCY','WHERE THE FILTER CUTS. LEFT = DARK, RIGHT = OPEN (IN LOW PASS)')
-K('filter resonance','RESO','BOOSTS THE SOUND AT THE CUTOFF. ABOVE 90 % THE FILTER WHISTLES BY ITSELF')
-K('filter mode','MODE','GLIDES FROM LOW PASS (LEFT) OVER BAND PASS TO HIGH PASS (RIGHT)')
-K('filter mod','MOD','HOW MUCH THE PLUGGED-IN SOURCE MOVES THE CUTOFF. MIDDLE = NOTHING',('chosen slot is 1 or 2 and its source is OFF','NOTHING IS PLUGGED IN. PRESS SOURCE AND PICK SOMETHING'),('chosen slot is 3 and empty','THIS SLOT IS EMPTY. TURN THE KNOB, AND LFO 1 IS PLUGGED IN'))
-K('filter key tracking','KEY','THE CUTOFF FOLLOWS THE KEYS. 100 % = EXACTLY ONE OCTAVE FOR EACH OCTAVE')
-K('filter drive','DRIVE','OVERDRIVES THE SOUND BEFORE IT REACHES THE FILTER')
-K('amp response','RESPONSE','HOW THE AMP REACTS. WHAT IT CHANGES DEPENDS ON TYPE',('AMP TYPE = ENVELOPE','ENVELOPE: FROM A SNAPPY (LEFT) TO A STRAIGHT (RIGHT) VOLUME CURVE'),('AMP TYPE = VACTROL','VACTROL: HOW LONG IT RINGS AND HOW FAST IT OPENS'),('AMP TYPE = FOLLOWER','FOLLOWER: HOW FAST IT FOLLOWS THE LOUDNESS OF OSC B'),('AMP TYPE = COMPRESS','COMPRESS: THE LEVEL WHERE IT BEGINS TO SQUEEZE'))
-K('amp behaviour','TYPE','WHAT OPENS THE AMP: A VCA, A LOW-PASS GATE, THE LOUDNESS OF OSC B, OR A COMPRESSOR')
-K('amp ENV','ENV','HOW MUCH THE ENVELOPE OPENS THE AMP. DOWN = THE ENVELOPE DOES NOTHING',('AMP ENV source = OFF','NOTHING IS PLUGGED IN. PRESS SOURCE AND PICK SOMETHING'),('AMP ENV source = ENV 1','ENVELOPE 1 IS PLUGGED IN HERE'))
-K('amp VEL','VEL','HOW MUCH SOFTER A SOFT KEY SOUNDS. DOWN = ALL NOTES EQUALLY LOUD')
-K('amp MOD','MOD','HOW MUCH THE PLUGGED-IN SOURCE MOVES THE LOUDNESS. DOWN = NOTHING',('chosen slot is 1 and its source is OFF','NOTHING IS PLUGGED IN. PRESS SOURCE AND PICK SOMETHING'),('chosen slot is 2 or 3 and empty','THIS SLOT IS EMPTY. MOVE THE SLIDER, AND LFO 1 IS PLUGGED IN'))
-K('amp LEVEL','OFFSET','HOLDS THE AMP OPEN, LIKE THE OFFSET OF A VCA. UP = NOTES DRONE ON. NOT A VOLUME KNOB',('AMP LEVEL > 0','IT IS UP NOW, SO NOTES DO NOT STOP'))
-K('pan','PAN','PLACE BETWEEN THE LEFT AND RIGHT SPEAKER')
-K('stereo spread','SPREAD','SPREADS THE VOICES LEFT AND RIGHT. TO PLACE THEM ONE BY ONE: SETUP, THEN PAGE')
-K('effects send','FX SEND','HOW MUCH OF THIS PART GOES THROUGH THE EFFECTS. FULLY RIGHT = ALL OF IT',('DRY/WET = 0','YOU HEAR NO GRAINS NOW, BECAUSE DRY/WET IS 0'))
+    R=f'OSC {L} plays RADIO'; Q=f'OSC {L} plays PIANO'; S=f'OSC {L} plays SHOAL'; D=f'OSC {L} plays DRUMS'
+    K(f'{L} frequency','FREQUENCY',f'Pitch of OSC {L}, semitones. FINE: display knob 1, page TUNING',M,(R,'WAV PLAYER: playback speed. Centre = 1x'))
+    for n,r,w,z,y,d in (('harmonics','WAV PLAYER: station, 82 in 9 banks. BANK, WAV folder: page MAIN','WAVETABLE, CLEAN: bank 1 to 8, 64 waves each, interpolated. WAV import: page MAIN','PIANO: wow, flutter, hiss and dropouts. Instrument: page PIANO','ADDITIVE: target chord for the partials','DRUMS: wow, flutter, hiss and dropouts'),('timbre','WAV PLAYER: start position','WAVETABLE: X position in the 8 x 8 bank','PIANO: spectral tilt. Centre = as recorded','ADDITIVE: cutoff of a steep low-pass over the partials','DRUMS: spectral tilt. Centre = as recorded'),('morph','WAV PLAYER: detuning. Above 10 %: static and adjacent station. 100 %: adjacent only','WAVETABLE: Y position in the 8 x 8 bank','PIANO: level of damper and pedal noise','ADDITIVE: partials converge from the harmonic series to the chord over seconds','DRUMS: decay. Fully right = as recorded')):
+        K(f'{L} {n}',n.upper(),'Model-dependent timbre parameter',M,(R,r),(D,d),(Q,z),(S,y),(f'OSC {L} plays CLEAN',w))
+    K(f'{L} model 1-8','MODEL','Next model: teal bank, then WAV PLAYER, PIANO, ADDITIVE. Symbols are clickable',M)
+    K(f'{L} model 9-16','MODEL','Next model: pink bank, then amber bank (models 17 to 24)',M)
+    for n in ('timbre','morph'): K(f'{L} {n} mod','MOD',f'Attenuverter: source to {n.upper()}. Centre = 0, left = inverted',OFF1,OFF2,M)
+    K(f'{L} FM','FM','Attenuverter: source to pitch. Audio rate in slot 1. Centre = 0',OFF1,OFF2,M)
+for k,n in (('A','OSC A'),('B','OSC B'),('A x B','A x B, four-quadrant ring modulation')):
+    K(f'multiply {k} gain','LEVEL',f'Bipolar gain of {n}. Centre = 0, left = inverted phase')
+K('multiply POST gain','LEVEL','Gain of the VCA after the filter. Fully right = unity, centre = 0',('POST LEVEL = 0 and POST VCA CV depth = 0','Part is silent: gain = 0'))
+K([f'multiply {k} mod' for k in ('A','B','A x B','POST')],'VCA CV','Attenuverter: source to this VCA. Audio rate in slot 1 = AM / RM. Centre = 0',OFF1,OFF2)
+K('filter frequency','FREQUENCY','Cutoff / centre frequency of the filter',('the vactrol is amp and filter','DIODE LPG active: cutoff at full cell conduction'))
+K('filter resonance','RESO','Resonance. Self-oscillates above 90 %',('the vactrol filters','DIODE VCF active: self-oscillates from 60 %, limited by diodes in the feedback path'))
+K('filter mode','MODE','Continuous response: low-pass, band-pass, high-pass')
+K('filter mod','MOD','Attenuverter: source to cutoff. Centre = 0',('chosen slot is 1 or 2 and its source is OFF',NOSRC),('chosen slot is 3 and empty',EMPTY))
+K('filter key tracking','KEY','Keyboard tracking of the cutoff. 100 % = 1 octave per octave')
+K('filter drive','DRIVE','Gain into the filter input stage',('the vactrol filters','DIODE VCF active: high input level suppresses the resonance. Threshold near 70 %'))
+K('amp response','RESPONSE','Response of the amp. Function depends on TYPE',('AMP TYPE = ENVELOPE','ENVELOPE: VCA law, exponential (left) to linear (right)'),('AMP TYPE = VACTROL','VACTROL: decay time of the cells'),('AMP TYPE = FOLLOWER','FOLLOWER: attack and release of the envelope follower on OSC B'),('AMP TYPE = COMPRESS','COMPRESS: threshold'))
+K('amp behaviour','TYPE','ENVELOPE (VCA), VACTROL (LPG), FOLLOWER (OSC B), COMPRESS',('AMP TYPE = VACTROL','VACTROL: circuit, strike level, material and memory on page VACTROL'))
+K('amp ENV','ENV','Depth of the envelope on the amp. Down = 0',('AMP ENV source = OFF',NOSRC),('AMP ENV source = ENV 1','Source: ENV 1'))
+K('amp VEL','VEL','Velocity sensitivity of the amp. Down = 0')
+K('amp MOD','MOD','Depth of the source on the amp. Down = 0',OFF1,('chosen slot is 2 or 3 and empty','Slot empty. Moving the slider assigns LFO 1'))
+K('amp LEVEL','OFFSET','DC offset on the amp CV. Above 0 the VCA stays open after note off',('AMP LEVEL > 0','Above 0: notes do not decay to silence'))
+K('pan','PAN','Stereo position of the part')
+K('stereo spread','SPREAD','Pan spread between voices. Pan per voice: SETUP, page VOICE TRIM')
+K('effects send','FX SEND','Crossfade dry to effects bus. Fully right = 100 % to FX1 or FX2, see GOES TO',('DRY/WET = 0','MIX = 0: no effect output'))
 # Envelopes. The knob above and the slider with the same number belong together.
 A=['ATTACK','DECAY','SUSTAIN','RELEASE','DELAY','HOLD']
-adsrS=['ATTACK: HOW LONG THE SOUND TAKES TO RISE','DECAY: HOW LONG IT TAKES TO FALL TO SUSTAIN','SUSTAIN: THE LEVEL WHILE YOU HOLD THE KEY','RELEASE: HOW LONG IT FADES AFTER YOU LET GO','DELAY: HOW LONG IT WAITS BEFORE THE ATTACK','HOLD: HOW LONG IT STAYS AT THE TOP BEFORE DECAY']
-tidS=['TIME: HOW LONG THE WHOLE SHAPE LASTS','SLOPE: MORE RISE OR MORE FALL','SHAPE: HOW THE SLOPES BEND','SMOOTHNESS: ROUND TO THE LEFT, FOLDED TO THE RIGHT','REDUCE: MAKES IT SMALLER. DOWN = FULL LEVEL','MODE: GATED, ONE SHOT OR LOOP']
-adsrK={1:'CURVE OF THE ATTACK. LEFT = SLOW START, MIDDLE = STRAIGHT, RIGHT = FAST START',2:'CURVE OF THE DECAY. LEFT = DROPS FAST AT FIRST, MIDDLE = STRAIGHT',4:'CURVE OF THE RELEASE. LEFT = DROPS FAST AT FIRST, MIDDLE = STRAIGHT'}
+adsrS=['ATTACK time','DECAY time to the SUSTAIN level','SUSTAIN level while the gate is high','RELEASE time after gate low','DELAY before ATTACK','HOLD time at peak level, before DECAY']
+tidS=['FUNCTION GEN: TIME, total duration','FUNCTION GEN: SLOPE, ratio of rise to fall','FUNCTION GEN: SHAPE, curvature of the slopes','FUNCTION GEN: SMOOTHNESS. Left = low-pass, right = wavefolder','FUNCTION GEN: attenuation. Down = full level','FUNCTION GEN: GATED, ONE SHOT or LOOP']
+shaS=['RADAR: TIME, 0.1 to 25.6 s','RADAR: SHAPE, 8 stored curves, crossfaded at the boundaries','RADAR: WARP, time axis. Down = decelerating, centre = linear, up = accelerating','RADAR: BEND, amplitude axis. Down = concave, centre = linear, up = convex','RADAR: VARIATION per note. Down = 0','RADAR: GATED (loops a section while the gate is high), ONE SHOT or LOOP']
+adsrK={1:'Curve of ATTACK. Left = exponential, centre = linear, right = logarithmic',2:'Curve of DECAY. Left = fast initial drop, centre = linear',4:'Curve of RELEASE. Left = fast initial drop, centre = linear'}
 for i in range(6):
     n=i+1; z=f'segment {n} type'
-    K(f'segment {n} shape',f'KNOB {n}',f'WORKS TOGETHER WITH SLIDER {n}, RIGHT BELOW',
-      ('TYPE = ADSR','IN ADSR: '+(adsrK[n] if n in adsrK else f'NOTHING. {A[i]} HAS NO CURVE')),('TYPE = TIDAL','IN TIDAL: NOTHING. ONLY THE SLIDERS WORK'),
-      (f'STAGES, KnobUse = USE_OFF',f'STAGES: NOT IN USE. TOUCH AN ENVELOPE SLIDER AND TURN SEGMENTS UP TO {n}'),('STAGES, USE_CURVE','RAMP: THE CURVE ON THE WAY TO THE NEXT LEVEL'),('STAGES, USE_END','RAMP: THE LEVEL WHERE IT ENDS'),('STAGES, USE_LENGTH','HOLD: HOW LONG IT STAYS AT THIS LEVEL'),('STAGES, USE_HELD','HOLD: NOTHING NOW. IT LASTS AS LONG AS YOU HOLD THE KEY'),('STAGES, USE_GLIDE','STEP: GLIDE, HOW SLOWLY IT SLIDES TO THIS LEVEL'),('STAGES, USE_OTHER','ONLY ONE BLOCK: IT BENDS THE WHOLE SHAPE'))
-    K(f'segment {n} time',f'SLIDER {n}',f'PART {n} OF THE ENVELOPE. TYPE DECIDES WHAT IT SETS',
-      ('TYPE = ADSR',adsrS[i]),('TYPE = TIDAL',tidS[i]),('STAGES, KnobUse = USE_OFF',f'STAGES: NOT IN USE. TOUCH AN ENVELOPE SLIDER AND TURN SEGMENTS UP TO {n}'),('STAGES, block = RAMP','RAMP: HOW LONG IT TAKES TO REACH THE NEXT LEVEL'),('STAGES, block = STEP','STEP: THE LEVEL. IT STAYS THERE UNTIL THE NEXT NOTE'),('STAGES, block = HOLD','HOLD: THE LEVEL IT STAYS AT'))
-    K(z,f'BLOCK {n}',f'PICKS WHAT PART {n} IS: RAMP (TEAL), STEP (AMBER) OR HOLD (PINK)',('TYPE is not STAGES','NOTHING NOW: THIS ONLY WORKS WHEN TYPE IS STAGES'))
-K('envelope type','TYPE','ADSR = THE CLASSIC ONE. STAGES = BUILD YOUR OWN FROM BLOCKS. TIDAL = ONE BENDABLE SHAPE')
-for n,w in ((1,'IT NORMALLY OPENS THE AMP'),(2,'IT NORMALLY MOVES THE FILTER'),(3,'IT IS FREE FOR ANYTHING YOU LIKE')): K(f'envelope {n}',f'ENVELOPE {n}',f'SHOWS ENVELOPE {n} ON THESE SLIDERS. {w}',('SOURCE is on and a depth knob was touched',f'SOURCE IS ON: PRESS TO PLUG ENVELOPE {n} INTO THE KNOB YOU TOUCHED'))
-K('mod rate','FREQUENCY','HOW FAST THE WAVE RUNS',('SYNC is not FREE','SYNC IS ON, SO DISPLAY KNOB 1 SETS THE SPEED AND FREQUENCY DOES NOTHING'))
-K('mod shape','SHAPE','BENDS THE SLOPES OF THE WAVE. LOOK AT THE DISPLAY WHILE YOU TURN')
-K('mod slope','SLOPE','RISE AGAINST FALL. LEFT = SAW DOWN, MIDDLE = TRIANGLE, RIGHT = SAW UP')
-K('mod smoothness','SMOOTHNESS','LEFT = ROUNDER, MIDDLE = UNTOUCHED, RIGHT = FOLDED INTO MORE PEAKS')
-K('mod shift','SHIFT','MOVES THE WAVE EARLIER OR LATER IN TIME. NOTHING TO DO WITH A SHIFT KEY')
-K('mod range','RANGE','LIGHT OFF = 0.02 TO 20 HZ. LIGHT ON = 1 TO 1,000 HZ, FAST ENOUGH TO HEAR')
-K('mod cycle','CYCLE','LIGHT ON = RUNS ROUND AND ROUND. LIGHT OFF = ONCE FOR EACH NOTE',('LFO 1 to 4 is shown','NOTHING FOR AN LFO: IT ALWAYS RUNS. THIS IS FOR MOD 1 AND 2'))
-K(['choose mod 1','choose mod 2'],'MOD 1 / MOD 2','SHOWS THIS MODULATOR ON THE KNOBS ABOVE. EVERY NOTE HAS ITS OWN COPY OF IT',('SOURCE is on and a depth knob was touched','SOURCE IS ON: PRESS TO PLUG IT INTO THE KNOB YOU TOUCHED'))
-K([f'choose lfo {i}' for i in (1,2,3,4)],'LFO 1 TO 4','SHOWS THIS LFO ON THE KNOBS ABOVE. ALL NOTES OF THE PART SHARE IT',('SOURCE is on and a depth knob was touched','SOURCE IS ON: PRESS TO PLUG IT INTO THE KNOB YOU TOUCHED'))
-NS=('FX SEND = 0 for all parts that have voices',"YOU HEAR NOTHING OF IT NOW: TURN UP FX SEND IN AMP")
-K('fx density','DENSITY','HOW MANY GRAINS: SHORT BITS CUT FROM YOUR SOUND. MIDDLE = NONE, RIGHT = AT RANDOM',NS,('DENSITY is in the middle','IT IS IN THE MIDDLE NOW, SO NO NEW GRAINS START'))
-K('fx size','SIZE','LENGTH OF EACH GRAIN, NOT OF THE REVERB. LOWEST THIRD = BACKWARDS, FULLY RIGHT = A DELAY',NS)
-K('fx shape','SHAPE','THE EDGES OF EACH GRAIN. LEFT TO RIGHT: HARD, FADING OUT, SOFT, SWELLING',NS)
-K('fx time','TIME','HOW FAR BACK THE GRAINS ARE CUT FROM WHAT YOU PLAYED. FULLY LEFT = THE NEWEST SOUND',NS)
-K('fx pitch','PITCH','PITCH OF THE GRAINS, UP TO 2 OCTAVES UP OR DOWN',NS)
-K('fx feedback','FEEDBACK','SENDS THE EFFECT BACK INTO ITSELF, FOR REPEATS',NS)
-K('fx dry/wet','DRY/WET','LEFT = ONLY THE SOUND YOU SENT IN, RIGHT = ONLY THE GRAINS',NS)
-K('fx reverb','REVERB','HOW MUCH ROOM IS ADDED AT THE END. IT IS ONE KNOB: SIZE BELONGS TO THE GRAINS',NS)
-K('fx freeze','FREEZE','STOPS RECORDING, SO THE GRAINS KEEP PLAYING THE SAME MOMENT',NS)
-K('fx seed','SEED','HOLD IT TO PLAY GRAINS BY HAND. HOLD 1.5 SECONDS, AND THEY RUN BY THEMSELVES AGAIN',('SIZE is fully right','SIZE IS FULLY RIGHT, SO IT IS A DELAY NOW: TAP THE DELAY TIME'),NS)
-K('fx quality','QUALITY','FOUR RECORDERS: BRIGHT, COLD, SUNNY, SCORCHED. FROM CLEAN TO WORN OUT',NS)
-K('fx type','TYPE','WHICH EFFECT THIS SECTION IS',('always, in this version','NOTHING NOW: GRAINS IS THE ONLY TYPE YET'))
-SRC='CLICK IT. NOW A DEPTH KNOB HERE PICKS WHAT MOVES IT, AND A RIGHT-DRAG SETS HOW MUCH'
-K(['A source','B source','mix source','filter source','amp source'],'SOURCE',SRC,('SOURCE is on here','IT IS ON: THE DEPTH KNOBS PICK SOURCES UNTIL YOU CLICK IT AGAIN'))
-K(['fx source','eq source'],'SOURCE','CLICK IT. NOW EVERY KNOB HERE PICKS WHAT MOVES IT, AND A RIGHT-DRAG SETS HOW MUCH',('SOURCE is on here','IT IS ON: THESE KNOBS PICK SOURCES UNTIL YOU CLICK IT AGAIN'))
-K([f'{n} slot' for n in ('A timbre mod','A FM','A morph mod','B timbre mod','B FM','B morph mod','multiply A mod','multiply B mod','multiply A x B mod','multiply POST mod','filter mod','amp MOD')],'SLOT','THIS KNOB HAS 3 INPUTS. SLOT STEPS THROUGH THEM, AND THE KNOB SETS THE ONE WITH THE RIM')
-for k,n in (('low','LOW'),('lo mid','LO MID'),('hi mid','HI MID'),('high','HIGH')): K(f'eq {k}',n,f'TURNS {n} UP OR DOWN. MIDDLE = UNTOUCHED. THE FREQUENCY IS ON THE DISPLAY',('EQ shows MASTER and EQ ON = OFF','THE MASTER EQ IS SWITCHED OFF: PRESS PAGE AND SET EQ TO ON'),('EQ shows MASTER','IT CHANGES THE WHOLE MIX, BECAUSE MASTER IS LIT'),('EQ shows VOICE','IT CHANGES ONLY THE PART YOU SEE, BECAUSE VOICE IS LIT'))
-K('eq voice','VOICE','THE EQ KNOBS NOW BELONG TO THE PART YOU SEE, BEFORE ITS FILTER')
-K('eq master','MASTER','THE EQ KNOBS NOW BELONG TO THE WHOLE MIX')
-K('volume','VOLUME','HOW LOUD ALL OF AMBROSIA IS. THE LOUDNESS OF ONE PART IS UNDER ITS PART BUTTON')
-K([f'display knob {i}' for i in (1,2,3,4)],'DISPLAY KNOB','CHANGES WHAT THE DISPLAY SHOWS RIGHT ABOVE IT')
-K('page','PAGE','MORE SETTINGS OF WHAT THE DISPLAY SHOWS. IN THE STEPS: THE NEXT BAR')
-K('load','LOAD','OPENS THE LIST OF SOUNDS AND SETUPS. A SETUP IS ALL 8 PARTS WITH THEIR PATTERNS')
-K('save','SAVE','SAVES THE SOUND OF THIS PART, OR ALL PARTS AS A SETUP. PRESS IT AGAIN TO STORE')
-K('layer all','ALL','A CLICK ON A STEP SETS A WHOLE STEP: NOTE, AMP, FILTER AND MOD')
-K('layer amp','AMP','A CLICK ON A STEP SETS ONLY ITS AMP TRIG. IT FIRES ENVELOPE 1 AND THE OSCILLATORS')
-K('layer filter','FILTER','A CLICK ON A STEP SETS ONLY ITS FILTER TRIG. IT FIRES ENVELOPE 2')
-K('layer mod','MOD','A CLICK ON A STEP SETS ONLY ITS MOD TRIG. IT FIRES ENVELOPE 3 AND RESTARTS MODULATORS')
-K('seq fill','FILL','ADDS HITS ON THE EMPTY STEPS, LIKE A DRUMMER. 0 = ONLY YOUR OWN STEPS')
-MAPS=[('FILL = 0 and no step has its own FILL','NOTHING NOW, BECAUSE FILL IS 0. TURN FILL UP FIRST'),('RHYTHM = COIN TOSS','NOTHING NOW: RHYTHM IS COIN TOSS, WHICH DOES NOT USE THE DRUM MAP')]
-K('seq map x','MAP X','MOVES SIDEWAYS THROUGH A MAP OF DRUM RHYTHMS. FILL TAKES ITS HITS FROM THERE',*MAPS)
-K('seq map y','MAP Y','MOVES UP AND DOWN THROUGH A MAP OF DRUM RHYTHMS. FILL TAKES ITS HITS FROM THERE',*MAPS)
-ON=[('SEQ / MIDI = SEQ','WORKS ON THE STEPS ONLY. KEYS YOU PLAY SKIP IT: SEE SEQ / MIDI'),('SEQ / MIDI = MIDI','WORKS ON KEYS YOU PLAY ONLY. THE STEPS SKIP IT: SEE SEQ / MIDI')]
-K('seq chance','CHANCE','HOW MANY NOTES GET THROUGH. 100 % = ALL OF THEM, 0 % = NONE',*ON)
-RZ=('RANDOM = 0','NOTHING NOW: RANDOM IS 0')
-K('seq random','RANDOM','HOW FAR NOTES MAY JUMP UP OR DOWN. 0 = NOT AT ALL.',*ON)
-K('seq timing','JITTER','HOW LOOSELY NOTES ARE PLAYED. 0 = EXACTLY ON TIME',*ON)
-K('seq deja vu','DEJA VU','REPEATS WHAT CHANCE, RANDOM AND JITTER JUST DID. MIDDLE = THE SAME LOOP EVERY TIME',('nothing is drawn: CHANCE = 100 %, RANDOM, JITTER, VEL RND, LEN RND and FILL = 0, no WHEN with a percentage, no RANDOM arpeggio, no SEQ RANDOM or SEQ SLIDE in use','NOTHING NOW: THERE IS NOTHING RANDOM TO REPEAT. TURN UP RANDOM FIRST'),*ON)
-K('seq swing','SWING','PLAYS EVERY SECOND STEP LATER')
-K('random length','LENGTH','HOW MANY STEPS THIS PART HAS, 1 TO 64. EACH PART CAN HAVE ITS OWN')
-K('tempo','RATE','HOW FAST THIS PART RUNS. ONE CLICK = HALF OR TWICE AS FAST. TEMPO IS ON DISPLAY KNOB 2')
-K('part','PART','PICKS ONE OF 8 INSTRUMENTS: CLICK IT ON THE DISPLAY OR PRESS STEP 1 TO 8',('the part has 0 voices','THE PART YOU SEE IS SILENT: IT HAS NO VOICES. PRESS PART AND TURN VOICES UP'))
-K('help','HELP','SHOWS THESE TEXTS. PRESS IT AGAIN TO TURN THEM OFF')
-K('scale','SCALE','SHOWS SCALE AND ROOT ON THE DISPLAY: THE NOTES THAT RANDOM MAY PICK')
-K('step note','NOTE','THE NOTE OF THE STEP YOU TOUCHED LAST. OR DRAG THE STEP ON THE DISPLAY UP AND DOWN')
-K('random spread','SPREAD','HOW FAR RANDOM JUMPS. LEFT = ALWAYS THE SAME, MIDDLE = MOSTLY SHORT, RIGHT = FAR',RZ)
-K('random bias','BIAS','WHICH WAY RANDOM JUMPS. LEFT = MOSTLY DOWN, RIGHT = MOSTLY UP',RZ)
-K('random steps','STEPS','HOW MANY NOTES OF THE SCALE RANDOM MAY PICK. RIGHT = FEWER, FULLY RIGHT = ONLY OCTAVES',RZ)
-K([f'bar {i}' for i in range(1,5)],'BAR 1 TO 4','SHOWS THESE 16 STEPS ON THE STEP BUTTONS',('the bar lies beyond LENGTH','NOT IN USE: TURN LENGTH UP TO REACH IT'))
-K([f'step {i}' for i in range(1,17)],'STEPS 1 TO 16','CLICK = ON, ONE-SHOT, OFF. RIGHT-CLICK = HOLD IT, SO KNOBS CHANGE ONLY THIS STEP',('the step lies beyond LENGTH','NOT IN USE: TURN LENGTH UP TO REACH IT'),('the step is a one-shot','YELLOW = IT PLAYS ONCE. STOP WHILE STOPPED ARMS IT AGAIN'))
-K('notes from','SEQ / MIDI','WHICH NOTES THE FOUR TEAL KNOBS WORK ON: THE STEPS, KEYS YOU PLAY, OR BOTH')
-K('mute','MUTE','SILENCES THE PART YOU SEE. ITS STEPS KEEP RUNNING')
-K('pattern','PATTERN','GOES TO PATTERN 1, 2, 3, 4, FOR ALL PARTS. FOR 5 TO 16 CLICK THE PATTERN NAME ON THE DISPLAY')
-K('arp','ARP','SPLITS A CHORD INTO SINGLE NOTES, ONE AFTER ANOTHER',('ARP MODE = OFF','IT IS OFF: PRESS ARP, THEN TURN DISPLAY KNOB 1'))
-K('matrix','MATRIX','THE LIST OF EVERYTHING THAT IS PLUGGED IN. LINE 1 TO 32 ARE YOURS TO FILL')
-K('setup','SETUP','VOICES, UNISON, PORTAMENTO, MIDI CHANNEL, AND EVERY VOICE BY ITSELF')
-K('undo','UNDO','TAKES BACK THE LAST CHANGE, UP TO 100 OF THEM')
-VIEW=[('a step is held','IT MEANS THE STEP YOU HOLD'),('PATTERN is open','IT MEANS THE WHOLE PATTERN, ALL 8 PARTS')]
-K('copy','COPY','COPIES THE BAR YOU ARE IN',*VIEW); K('paste','PASTE','PUTS WHAT YOU COPIED HERE',('nothing is copied','NOTHING IS COPIED YET'),*VIEW)
-K('clear','CLEAR','EMPTIES ONLY WHAT THE DISPLAY SHOWS. UNDO BRINGS IT BACK',('a step is held','NOW: THE STEP YOU HOLD'),('PATTERN is open','NOW: THIS PATTERN IN ALL 8 PARTS'),('MATRIX is open','NOW: THE CHOSEN LINE'),('the list of voices is shown','NOW: THE CHOSEN VOICE'),('the steps are shown','NOW: THE BAR YOU SEE'),('anything else is shown','NOTHING NOW: PRESS BAR 1 TO 4 TO SEE THE STEPS FIRST'))
-K('play','PLAY','STARTS THE STEPS',('CLOCK = HOST, there is a host and it stands still','IT WAITS FOR YOUR MUSIC PROGRAM: START THE SONG TOO'))
-K('stop','STOP','STOPS THE STEPS. PRESS IT AGAIN TO ARM ALL ONE-SHOTS')
-K('rec','REC','WRITES THE NOTES YOU PLAY INTO THE STEPS. WHILE PLAYING, KNOB MOVES TOO')
-# Small letters for the box at the pointer, names of controls in capitals. The hardware display shows everything in capitals.
-NAMES='OSC|LFO|VCA|CV|RM|FX SEND|EQ|MIDI|ADSR|STAGES|TIDAL|RAMP|STEP:|STEP \\(AMBER|HOLD:|HOLD \\(PINK|TEAL\\), STEP|OR HOLD|SLOT|LFO|DRY/WET|REVERB|PAGE|MATRIX|SETUP|VACTROL|FOLLOWER|COMPRESS|RHYTHM|COIN TOSS|MAP X|BRIGHT|COLD|SUNNY|SCORCHED|ARP|SEQ / MIDI|MIX / RM|SEGMENTS|SUSTAIN|ATTACK|DECAY|RELEASE|DELAY|TIMBRE|HARMONICS|MORPH|TIME:|SLOPE:|SHAPE:|SMOOTHNESS:|REDUCE:|MODE:|ENVELOPE:|CLOCK|SWING|CHANCE|RANDOM|JITTER|TEMPO|RATE|SYNC|AMBROSIA|HZ|MOD 1|MOD 2|MOD TRIG|AMP TRIG|FILTER TRIG|HELP|DENSITY'
-FIX=[('and frequency does','and FREQUENCY does'),('press bar 1','press BAR 1'),('amp trig','AMP trig'),('filter trig','FILTER trig'),('mod trig','MOD trig'),('press source','press SOURCE'),('source is on','SOURCE is on'),('because fill is','because FILL is'),('turn fill up','turn FILL up'),('fill takes','FILL takes'),('sustain: the','SUSTAIN: the'),('scale is on','SCALE is on'),('turn length up','turn LENGTH up'),('because master is','because MASTER is'),('because voice is','because VOICE is'),('because this is','because this is'),('in random','in RANDOM'),('depends on type','depends on TYPE'),('when type is','when TYPE is'),('. type decides','. TYPE decides'),('its level in','its LEVEL in'),('turn voices up','turn VOICES up'),('size belongs','SIZE belongs'),('size is fully','SIZE is fully'),('stop while','STOP while'),('press random','press RANDOM'),('and amp, filter','and AMP, FILTER'),('hz','Hz'),('dry/wet','DRY/WET'),('by random','by RANDOM'),('at RANDOM','at random'),('nothing RANDOM','nothing random'),('delay time','delay time'),('a plain DELAY','a plain delay'),('a DELAY now','a delay now'),('the DELAY time','the delay time'),('the ATTACK. left','the attack. left'),('set eq to on','set EQ to ON'),('ring modulator','ring modulator'),('a times b','A times B'),('before DECAY','before the decay'),('before the ATTACK','before the attack'),('of the ATTACK','of the attack'),('of the DECAY','of the decay'),('of the RELEASE','of the release'),('amp, filter and mod','AMP, FILTER and MOD'),('osc a','OSC A'),('osc b','OSC B'),('= dark, right = open (in low pass)','= dark, right = open (in low pass)')]
-def small(t):
-    q=re.sub(r'\b(?:'+NAMES+r')(?![A-Z])',lambda m:'\1'.join(['','']) if 0 else m.group().swapcase(),t)      # names to small, then everything swaps
-    q=q.swapcase()
-    for a,b in FIX: q=q.replace(a,b)
-    q=re.sub(r'(^|[.?] )([a-z])',lambda m:m.group(1)+(m.group(2).upper() if m.group(1)!='= ' else m.group(2)),q)
-    return q.replace('OSC a','OSC A').replace('OSC b','OSC B').replace('his SLOT is','his slot is').replace('in amp','in AMP').replace('whole STEP','whole step').replace('A SETUP is','A setup is').replace('a SETUP','a setup').replace('grains is','GRAINS is').replace('AMBROSIA','Ambrosia').replace('hold has','HOLD has').replace('= a DELAY','= a delay').replace('Hold has','HOLD has').replace('Undo brings','UNDO brings').replace('EQ to on','EQ to ON').replace('Turns low ','Turns LOW ').replace('Turns high ','Turns HIGH ').replace('Turns lo mid','Turns LO MID').replace('Turns hi mid','Turns HI MID').replace('1,000 HZ','1,000 Hz').replace('20 HZ','20 Hz').replace('osc ','OSC ').replace('STEP (AMBER','STEP (amber').replace('HOLD (PINK','HOLD (pink').replace('TEAL), STEP','teal), STEP').replace('OR HOLD','or HOLD').replace('AMP TRIG','AMP trig').replace('FILTER TRIG','FILTER trig').replace('MOD TRIG','MOD trig')
+    K(f'segment {n} shape',f'KNOB {n}',f'Secondary parameter of segment {n}. Primary: SLIDER {n}',
+      ('TYPE = ADSR','ADSR: '+(adsrK[n] if n in adsrK else f'no function, {A[i]} has no curve')),('TYPE = TIDAL or SHAPES','FUNCTION GEN, RADAR: no function'),
+      ('MULTISTAGE, KnobUse = USE_OFF',f'MULTISTAGE: inactive. Set SEGMENTS to {n} or more'),('MULTISTAGE, USE_CURVE','RAMP: curve'),('MULTISTAGE, USE_END','RAMP: end level'),('MULTISTAGE, USE_LENGTH','HOLD: duration'),('MULTISTAGE, USE_HELD','HOLD: no function, lasts while the gate is high'),('MULTISTAGE, USE_GLIDE','STEP: portamento time'),('MULTISTAGE, USE_OTHER','Single segment: shape'))
+    K(f'segment {n} time',f'SLIDER {n}',f'Primary parameter of segment {n}. Function depends on TYPE',
+      ('TYPE = ADSR',adsrS[i]),('TYPE = TIDAL',tidS[i]),('TYPE = SHAPES',shaS[i]),('MULTISTAGE, KnobUse = USE_OFF',f'MULTISTAGE: inactive. Set SEGMENTS to {n} or more'),('MULTISTAGE, block = RAMP','RAMP: time to the next level'),('MULTISTAGE, block = STEP','STEP: level, held until the next trigger'),('MULTISTAGE, block = HOLD','HOLD: level'))
+    K(z,f'BLOCK {n}',f'Type of segment {n}: RAMP (teal), STEP (amber), HOLD (pink)',('TYPE is not MULTISTAGE','No function: requires TYPE = MULTISTAGE'),
+      ('MULTISTAGE, KnobUse = USE_OFF',f'MULTISTAGE: inactive. Set SEGMENTS to {n} or more'),('MULTISTAGE, USE_OTHER','Single segment: KNOB = shape'),('MULTISTAGE, USE_HELD','HOLD, pink light. SLIDER = level, KNOB = no function, lasts while the gate is high'),('MULTISTAGE, block = RAMP','RAMP, teal light. SLIDER = time, KNOB = curve or end level'),('MULTISTAGE, block = STEP','STEP, amber light. SLIDER = level, KNOB = portamento time'),('MULTISTAGE, block = HOLD','HOLD, pink light. SLIDER = level, KNOB = duration'))
+K('envelope type','TYPE','ADSR, MULTISTAGE (1 to 6 segments), FUNCTION GEN (rise / fall), RADAR (8 stored curves)')
+for n,w in ((1,'Default destination: AMP ENV'),(2,'Default destination: cutoff'),(3,'No default destination')): K(f'envelope {n}',f'ENVELOPE {n}',f'Selects ENV {n} for editing. {w}',('SOURCE is on and a depth knob was touched',f'SOURCE on: assigns ENV {n} to the last touched input'))
+T=lambda *q:[(f'TYPE is {k}',f'{s}: {t}') for k,s,t in zip(('S&H','ROAM','PENDULUM','FLURRY','SPRING','MOON'),('S&H','1/F NOISE','PENDULUM','BURST','DAMPED OSC','TRIPLE SINE'),q) if t]
+K('mod rate','FREQUENCY','Frequency. Waveform algorithm: TYPE, on the display',('SYNC is not FREE','SYNC on: rate set by SYNC, FREQUENCY inactive'))
+K('mod shape','SHAPE','Curvature of the slopes',*T('LOOP, probability of repeating the last 8 values. Right = locked','ROUGHNESS, gain of octaves 2 to 4','DRIVE, forcing amplitude. Periodic at left, chaotic from centre','PULSES per burst, 1 to 12','CYCLES per period, 1 to 16','SINES 2 + 3, level. Produces beating over 28 periods'))
+K('mod slope','SLOPE','Ratio of rise to fall. Left = saw down, centre = triangle, right = saw up',*T('DISTRIBUTION. Left = correlated steps, centre = uniform, right = extremes','SKEW. Left = fast rise, slow fall. Right = slow rise, fast fall','BIAS, constant torque. Centre = 0','ACCELERATION. Left = decelerating, centre = irregular, right = accelerating','DECAY time constant','SKEW. Left = fast rise, slow fall. Right = slow rise, fast fall'))
+K('mod smoothness','SMOOTHNESS','Left = low-pass, centre = unprocessed, right = wavefolder',*T('Left = SLEW, centre = hold, right = DROOP','','','PULSE SHAPE. Left = sine squared, right = short exponential','','NOISE, added level'))
+K('mod shift','SHIFT','Phase offset')
+K('mod level','LEVEL','Output level of the selected modulator, 0 to 100 %. Applies to all destinations')
+K('mod range','RANGE','Off = 0.02 to 20 Hz. On = 1 Hz to 1 kHz')
+K('mod cycle','CYCLE','On = free-running. Off = one cycle per note',('LFO 1 to 4 is shown','No function for LFO 1 to 4: always free-running'))
+PICK=('SOURCE is on and a depth knob was touched','SOURCE on: assigns it to the last touched input')
+K('choose mod','MOD','Selects MOD 1 or MOD 2 for editing. Green = 1, yellow = 2. One instance per voice',PICK)
+K('choose lfo','LFO','Selects LFO 1 to 4: green, yellow, red, blue. One instance per part',PICK)
+NS=('FX SEND = 0 for all parts that have voices','No input: FX SEND = 0 in all parts')
+WET='Crossfade input to effect output'
+# One effect: the texts of its ten knobs, in the order of the panel. None: the control has no text of its own here.
+F=('density','size','shape','time','pitch','feedback','reverb','freeze','seed','quality')
+P=dict(density='DENSITY',size='SIZE',shape='SHAPE',time='TIME',pitch='PITCH',feedback='FEEDBACK',reverb='REVERB',freeze='FREEZE',seed='TRIG',quality='MODE')
+def FX(name,*texts):
+    for k,t in zip(F,texts):
+        if t: K([f'{n} {k}' for n in name.split('+')],P[k],t,NS)
+    for n in name.split('+'): K(f'{n} dry/wet','MIX',WET,NS)
+# BEADS. Two of its knobs say more.
+K('fx density','DENSITY','GRANULAR: grain rate. Centre = 0, left = periodic, right = random',NS,('DENSITY is in the middle','Centre: no grains generated'))
+K('fx size','SIZE','GRANULAR: grain length. Lowest third = reversed, fully right = delay line',NS)
+K('fx shape','SHAPE','GRANULAR: grain envelope. Left to right: rectangular, decay, Hann, attack',NS)
+K('fx time','TIME','GRANULAR: read position in the buffer. Left = most recent audio',NS)
+K('fx pitch','PITCH','GRANULAR: grain transposition, -24 to +24 semitones',NS)
+K('fx feedback','FEEDBACK','GRANULAR: output to input',NS)
+K('fx dry/wet','MIX',WET,NS)
+# The panel's knobs show the text of the value they edit (plugin/fx_knobs.h). These two stand where there is none.
+K(['fx amount','fx decay','fx tone'],'NO FUNCTION','No function with this effect')
+K('fx tilt','TONE','TILT: treble up and bass down, or the reverse. Centre = flat',NS)
+K('fx reverb','REVERB','GRANULAR: reverb level and decay',NS)
+K('fx freeze','FREEZE','GRANULAR: stops writing to the buffer',NS)
+K('fx seed','TRIG','GRANULAR: manual grain trigger. Hold 1.5 s = latched generation',('SIZE is fully right','SIZE fully right = delay line: tap tempo'),NS)
+K('fx quality','MODE','GRANULAR recording quality: BRIGHT, COLD, SUNNY, SCORCHED',NS)
+K('fx type','TYPE','Algorithm of FX1 or FX2. Light colour = position in the list, off = BYPASS',('EFFECTS TYPE = REVERB',"REVERSE SHIFT: reverb into two reverse pitch shifters"),('EFFECTS TYPE = SPACE','Reverb algorithms. MODE selects'),('EFFECTS TYPE = ECHO','DELAY: SSB ECHO, WAVEGUIDE or MULTITAP'),('EFFECTS TYPE = RECORD','VINYL: turntable model, defects locked to rotation angle'),('EFFECTS TYPE = JUNK','LO-FI: codec, line, loudspeaker and receiver models'),('EFFECTS TYPE = BENT','PITCH BEND: note-triggered pitch envelopes, distortion, reverb'),('EFFECTS TYPE = TAPE','TAPE: record, tape and playback stages, variable speed'),('EFFECTS TYPE = SPRINGS','SPRING REVERB: spring tank and 10 sympathetic strings'))
+FX('oddcoast','REVERSE MIX. Left = reverb only, fully right = reverse shifters only','SEGMENT length of the reverse shifters. Different for left and right','CROSSFADE time between segments','DELAY of the reverse shifters, 0 to 6 s','Transposition of the reverse shifters, -24 to +24 semitones','HF DECAY. Left = short, right = equal to the mid band','DECAY time (RT60), 0.5 to 200 s','Loops the buffer of the reverse shifters. Input reaches only the reverb','RETRIGGER: both shifters start a new segment','One mode')
+ODD='LONG / SWELL REVERB, BRONZE PLATE, MOD HALL, SHIMMER, DETUNE HALL, SPECTRAL, DIFFUSE DELAY'
+FX('space','DIFFUSION. Left = discrete echoes','SIZE: scales all delay lengths. Continuous, with Doppler shift','ER / TAIL. Left = early reflections, right = late reverb only','PRE-DELAY, 0 to 500 ms','No function in this mode','HF DECAY. Left = short, right = equal to the mid band','DECAY time (RT60)','Infinite decay, input muted','CLEAR: mutes the reverb tail',ODD)
+K('shifter pitch','PITCH','SHIFT per feedback pass. Centre = default of the mode',NS)
+FX('mist','PHASE NOISE per FFT bin. Left = tonal, right = noise','BIN SPREAD: diffusion between adjacent FFT bins','Left = SPECTRAL GATE, right = ATTACK time, up to 3 s','PRE-DELAY, 0 to 500 ms','Transposition of the reverb, -24 to +24 semitones','HF DECAY. Left = short, right = equal to the low band','DECAY time (RT60). Default 7 s','Infinite decay, input muted','CLEAR: mutes the reverb tail',ODD)
+FX('silt','DIFFUSION per feedback pass. Left = 0','DELAY time between repeats. Continuous, with Doppler shift','DIFFUSE MIX. Left = repeats only, right = diffused signal only','PRE-DELAY of the first repeat, 0 to 500 ms','No function in this mode','HF DECAY per pass. Left = fast, right = no loss','DECAY time (RT60). Default about 18 s','Infinite decay, input muted','CLEAR: mutes the delay line',ODD)
+FX('springs','STRING MIX. Left = springs only, fully right = strings only','DECAY time of the strings','BUZZ: bridge nonlinearity of the strings. Left = 0','PRE-DELAY, 0 to 500 ms','Interval of the pitch shifter in the string feedback path. Centre = +12','SHIFT FEEDBACK: gain through both pitch shifters','DECAY time of the springs. 40 % = measured value','Strings: infinite decay, input muted. Springs remain active','IMPULSE into the tank','Tank: 12 SPRINGS, 4 SPRINGS 30MS, 4 SPRINGS 35MS or 8 SPRINGS')
+# The fourth TYPE, in groups. 'oldrecord' and 'oldjunk' are for older songs.
+FX('record+oldrecord','DAMAGE: clicks, then mistracking, skips and dust noise','CLICK LENGTH. Left = short, right = long scratches','WEAR: HF loss, stereo loss and distortion','WARP: periodic pitch deviation at the rotation rate','Transposition, -24 to +24 semitones','TRACKING error: level dips and pitch jumps at each scratch','RESONANCE of the plinth, or of the horn','LOCKED GROOVE: loops the last rotation','BRAKE: platter stops while held','')
+K('record quality','MODE','LP 33 or GRAMOPHONE 78 (horn)',NS)
+K('oldrecord quality','MODE','LP 33, SINGLE 45, SHELLAC 78 or CYLINDER 160',NS)
+FX('junk','DAMAGE: total level of all faults','FAULT LENGTH: frame repeats, dropouts, calls or fading','DRIVE into the output stage','FRAME ERRORS, BIT ERRORS, GSM BURSTS or TUNE OFFSET, by mode. Centre = set by DAMAGE','Transposition, -24 to +24 semitones','BAND LOSS, SPEAKERPHONE, BUZZ LEVEL or STATIC, by mode. Centre = set by DAMAGE','CABINET: small loudspeaker enclosure','BUFFER LOOP: repeats the last 500 ms','STUTTER while held. GSM BUZZ: starts a call','MP3, GSM PHONE, GSM BUZZ or SSB RADIO')
+FX('oldjunk','WEAR: total level of all faults','FAULT LENGTH: dropouts, fading or repeats','DRIVE into the output stage','WOW / FLUTTER. CD SKIP: repeat rate','Transposition, -24 to +24 semitones','NOISE: hiss and static. CD SKIP: no function','CABINET: small loudspeaker enclosure','BUFFER LOOP: repeats the last 500 ms','STUTTER while held','CASSETTE, AM RADIO, CD SKIP or TOY SAMPLER')
+FX('bent','BEND DEPTH','BEND TIME. Right = slow','REVERB TIME','VIBRATO: continuous pitch modulation depth','Transposition, -24 to +24 semitones','DISTORTION, after the reverb','REVERB level','Infinite reverb decay, input muted','PITCH DROP of 19 semitones while held','TREMOLO ARM, SAMPLER (-3 semitones), TAPE DROOP or PITCH FALL')
+FX('tape','REC LEVEL into tape saturation. TAPE LOOP: generation loss','WOW PERIOD. TAPE LOOP: loop length','HF LOSS. TAPE LOOP: number of repeats','WOW / FLUTTER depth. Maximum deviation about -4 semitones','Tape speed: -12 = half, +12 = double. Scales recorded noise and reverb too','HISS recorded on tape','REVERB recorded on tape. Half speed doubles its decay','Recording off: repeats the last 2 s, or the loop','BRAKE: transport stops while held. TAPE LOOP: erase','1 DECK, 2 DECKS (independent wow), WIRE RECORDER or TAPE LOOP')
+SRC='Source select mode: depth knobs choose the source. Right-drag = depth'
+K(['A source','B source','mix source','filter source','amp source'],'SOURCE',SRC,('SOURCE is on here','Active. Click again to exit'))
+ECHOS='SSB ECHO, WAVEGUIDE or MULTITAP'
+FX('shift','DRIVE: saturation in the feedback path','LOW CUT in the feedback path, 2.5 kHz to 20 Hz','HIGH CUT in the feedback path, 250 Hz to 16 kHz','DELAY time, free or tempo-synced (SYNC). Fully left = no delay','FREQ SHIFT in Hz, accumulates per pass. Single-sideband','FEEDBACK gain, up to 112 %','REVERB level, in the feedback path','Infinite feedback, input muted','SELF-OSCILLATION: feedback above 100 % while held',ECHOS)
+FX('tuned','DRIVE: saturation in the waveguide loop','PEAK FREQ, as multiple of the fundamental','PEAK GAIN at PEAK FREQ, -18 to +18 dB','DELAY. Fully left = one period of the played note, right = multiples up to echo','TUNE: offset from the played notes, -24 to +24 semitones','DECAY time. Above 90 % = infinite','REVERB level','Infinite feedback, input muted','SELF-OSCILLATION: feedback above 100 % while held',ECHOS)
+FX('crowd','DETUNE: modulation depth per tap pair, 0 to 7 semitones','TAPS, 2 to 12','DIFFUSION: all-pass filters in the feedback path','DELAY: chorus (left) to multi-tap echo (right)','FREQ SHIFT in Hz, accumulates per pass. Requires FEEDBACK above 0','FEEDBACK gain, left and right swapped per pass, up to 112 %','REVERB level','Infinite feedback, input muted','SELF-OSCILLATION: feedback above 100 % while held',ECHOS)
+K(['fx source','eq source','mod source'],'SOURCE','Source select mode: every knob here chooses its source. Right-drag = depth',('SOURCE is on here','Active. Click again to exit'))
+K([f'{n} slot' for n in ('A timbre mod','A FM','A morph mod','B timbre mod','B FM','B morph mod','multiply A mod','multiply B mod','multiply A x B mod','multiply POST mod','filter mod','amp MOD')],'SLOT','Selects slot 1, 2 or 3; the knob sets it. Light = its source, faint = only another in use')
+for k,n in (('low','LOW'),('lo mid','LO MID'),('hi mid','HI MID'),('high','HIGH')): K(f'eq {k}',n,f'Gain of the {n} band, -15 to +15 dB. Frequency: page FREQUENCIES',('EQ shows MASTER and EQ ON = OFF','Master EQ bypassed. Set EQ to ON, page Q'),('EQ shows MASTER','Edits the master EQ'),('EQ shows VOICE','Edits the voice EQ of this part'))
+K('eq voice','VOICE','Selects the voice EQ, before the filter')
+K('fx place motion','FX1','Selects FX1 for editing. FX1 and FX2 run simultaneously',NS)
+K('fx place reverb','FX2','Selects FX2 for editing. FX1 and FX2 run simultaneously',NS)
+K('eq master','MASTER','Selects the EQ on the main mix')
+K('volume','VOLUME','Master level. Part level: SETUP')
+K([f'display knob {i}' for i in (1,2,3,4)],'DISPLAY KNOB','Edits the parameter shown above it')
+K('page','PAGE','Next page of the section. In the sequencer: next bar')
+K('menu','MENU','Map of 16 sections. Press again = next. PAGE or a display knob opens it')
+K('load','LOAD','Opens LOAD. Press again = sequencer')
+K('save','SAVE','Opens SAVE. Display knob 4 stores. Press again = sequencer')
+K('trig','TRIG','Layer edited by the step buttons: ALL, AMP, FILTER or MOD trigger')
+K('seq fill','FILL','Density of pattern-map triggers on empty steps. 0 = none')
+MAPS=[('FILL = 0 and no step has its own FILL','No function: FILL = 0'),('RHYTHM = COIN TOSS','No function: RHYTHM = BERNOULLI')]
+K('seq map x','MAP X','X position in the drum pattern map. Used by FILL',*MAPS)
+K('seq map y','MAP Y','Y position in the drum pattern map. Used by FILL',*MAPS)
+ON=[('SEQ / MIDI = SEQ','Applies to sequencer notes only, see SEQ / MIDI'),('SEQ / MIDI = MIDI','Applies to MIDI input only, see SEQ / MIDI')]
+K('seq chance','CHANCE','Probability that a note is played, 0 to 100 %',*ON)
+RZ=('RANDOM = 0','No function: RANDOM = 0')
+K('seq random','RANDOM','Range of random transposition. 0 = none',*ON)
+K('seq timing','JITTER','Random deviation of note timing. 0 = none',*ON)
+K('seq deja vu','DEJA VU','Probability of repeating earlier random values. Centre = locked loop',('nothing is drawn: CHANCE = 100 %, RANDOM, JITTER, VEL RND, LEN RND and FILL = 0, no WHEN with a percentage, no RANDOM arpeggio, no SEQ RANDOM or SEQ SLIDE in use','No function: no random process active'),*ON)
+K('seq swing','SWING','Delay of every second step')
+K('random length','LENGTH','Pattern length of this part, 1 to 64 steps')
+K('tempo','RATE','Clock division of this part. Tempo: display knob 3')
+K('scale','SCALE','SCALE and ROOT for RANDOM')
+K('step note','NOTE','Note of the last selected step')
+K('random spread','SPREAD','Distribution width of RANDOM. Left = constant, centre = bell curve, right = extremes',RZ)
+K('random bias','BIAS','Skews the distribution of RANDOM. Left = down, right = up',RZ)
+K('random steps','STEPS','Scale degrees allowed for RANDOM. Right = fewer, fully right = octaves only',RZ)
+K([f'bar {i}' for i in range(1,5)],'BAR 1 TO 4','Selects steps 1-16, 17-32, 33-48 or 49-64',('the bar lies beyond LENGTH','Inactive: beyond LENGTH'))
+K([f'step {i}' for i in range(1,17)],'STEPS 1 TO 16','Click: on, one-shot, off. Right-click: hold, knobs then set parameter locks',('SETUP is open','SETUP: steps 1 to 8 select the part'),('the step lies beyond LENGTH','Inactive: beyond LENGTH'),('the step is a one-shot','Yellow = one-shot. PLAY re-arms'))
+K('notes from','SEQ / MIDI','Input of CHANCE, RANDOM, JITTER and DEJA VU: sequencer, MIDI or both')
+K('mute','MUTE','Mutes the part. Its sequencer keeps running')
+K('pattern','PATTERN','Pattern 1 to 4, all parts. 5 to 16: click the pattern name on the display')
+K('arp','ARP','Arpeggiator',('ARP MODE = OFF','Off. Press ARP, set DIRECTION with display knob 1'))
+K('matrix','MATRIX','List of all modulation routings. Lines 1 to 32 are free')
+K('setup','SETUP','Steps 1 to 8 = part, Shift = mute. Pages: PART / HELP, POLYPHONY, MIDI, VOICE TRIM')
+K('undo','UNDO','Reverts the last edit. 100 levels')
+VIEW=[('a step is held','Scope: held step'),('PATTERN is open','Scope: pattern, all 8 parts')]
+K('copy','COPY','Copies the current bar',*VIEW); K('paste','PASTE','Pastes at the current position',('nothing is copied','Clipboard empty'),*VIEW)
+K('clear','CLEAR','Clears what the display shows. UNDO restores it',('a step is held','Scope: held step'),('PATTERN is open','Scope: pattern, all 8 parts'),('MATRIX is open','Scope: selected line'),('the list of voices is shown','Scope: selected voice'),('the steps are shown','Scope: current bar'),('anything else is shown','No function here. Select BAR 1 to 4 first'))
+K('play','PLAY/STOP','Starts and stops the sequencer. Start re-arms one-shots',('CLOCK = HOST, there is a host and it stands still','Waiting for host transport'))
+K('rec','REC','Records notes to steps. While playing: knob movements too')
 for h in H:
-    h['box']=small(h['text'])
-    for n in h['now']: n['box']=small(n['say'])
-# EFFECTS and EQ knobs: how to let a source move them. move_box for the mouse (works like this in 0.12.1), move for the hardware.
-# Shown last in the box; on the hardware display only when no 'now' line is showing.
-MOVED=['fx '+k for k in ('density','size','shape','time','pitch','feedback','dry/wet','reverb')]+['eq '+k for k in ('low','lo mid','hi mid','high')]
+    h['box']=h['text']
+    for n in h['now']: n['box']=n['say']
+FXKEYS=('fx','oddcoast','space','shifter','mist','silt','springs','oldrecord','oldjunk','record','junk','bent','tape','shift','tuned','crowd')
+MOVED={p+' '+k for p in FXKEYS for k in ('density','size','shape','time','pitch','feedback','dry/wet','reverb')}|{'eq '+k for k in ('low','lo mid','hi mid','high')}|{'mod '+k for k in ('rate','shape','slope','smoothness','shift','level')}
 for h in H:
-    if h['keys'][0] in MOVED:
-        h['move']='TO MODULATE IT: SOURCE + TURN = WHAT MOVES IT. PRESS + TURN = HOW MUCH'
-        h['move_box']='To modulate it: click SOURCE and turn = what moves it. Right-drag or Ctrl-drag = how much'
+    if h['keys'][0] in MOVED: h['move']='Modulation: SOURCE + turn = source. Press + turn = depth'; h['move_box']='Modulation: SOURCE + turn = source. Right-drag or Ctrl-drag = depth'
 here=os.path.dirname(os.path.abspath(__file__))
 bad=[(h['title'],len(s),s) for h in H for s in [h['text']]+[n['say'] for n in h['now']]+[h[k] for k in ('move','move_box') if k in h] if len(s)>MAX]
 for b in bad: print('TOO LONG',*b)
@@ -149,19 +176,19 @@ if len(sys.argv)>1:
     need={n for n in re.findall(r'\d+\.\d+f, (?:true|false), (?:true|false), "([^"]+)"',open(sys.argv[1]).read())}
     src=open(sys.argv[1]).read()
     for a in ('kKnobs','kSliders','kCaps','kButtons'): need|=set(re.findall(r'"([^"]+)"',src.split(a+'[]')[1].split('\n};')[0]))
-    print('without a text:',sorted(need-have),'unknown:',sorted(have-need))
+    print('without a text:',sorted(need-have),'unknown:',sorted(k for k in have-need if not k.startswith(('fx ','oddcoast ','space ','shifter ','mist ','silt ','springs ','oldrecord ','oldjunk ','record ','junk ','bent ','tape ','shift ','tuned ','crowd '))))
 # Which Mutable Instruments module a control comes from: shown small beside the title. The names follow that module.
-FROM=[('Plaits','A frequency|B frequency|. harmonics|. timbre|. morph|. model .*|. timbre mod|. morph mod|. FM'),('Blinds','multiply .*(gain|mod)'),('Blades','filter (frequency|resonance|mode|drive)'),('Veils','amp LEVEL'),('Streams','amp (response|behaviour)'),('Stages','segment .*'),('Tides','mod .*'),('Beads','fx (density|size|shape|time|pitch|feedback|dry/wet|reverb|freeze|seed|quality)'),('Shelves','eq (low|lo mid|hi mid|high)'),('Marbles','seq (random|timing|deja vu)|random (spread|bias|steps)'),('Grids','seq (fill|map x|map y)'),('Branches','seq chance'),('Yarns','arp')]
+FROM=[('Plaits','A frequency|B frequency|. harmonics|. timbre|. morph|. model .*|. timbre mod|. morph mod|. FM'),('Blinds','multiply .*(gain|mod)'),('Blades','filter (frequency|resonance|mode|drive)'),('Veils','amp LEVEL'),('Streams','amp (response|behaviour)'),('Stages','segment .*'),('Tides','mod (rate|shape|slope|smoothness|shift|range|cycle)'),('Beads','fx (density|size|shape|time|pitch|feedback|dry/wet|reverb|freeze|seed|quality)'),('Shelves','eq (low|lo mid|hi mid|high)'),('Marbles','seq (random|timing|deja vu)|random (spread|bias|steps)'),('Grids','seq (fill|map x|map y)'),('Branches','seq chance'),('Yarns','arp')]
 for h in H:
     for m,p in FROM:
-        if re.fullmatch(p,h['keys'][0]): h['from']=m
+        if re.fullmatch(p,h['keys'][0]): pass
 if bad or need-have: sys.exit(1)
 # As C++. Every condition gets a name; XxlUi::Holds in ui.cc knows what it means.
-NAMES={'OSC A LEVEL = 0':'A_SILENT','OSC B LEVEL = 0':'B_SILENT','chosen slot is 1 ':'NO_SOURCE','chosen slot is 1 or 2':'NO_SOURCE','chosen slot is 2 or 3':'EMPTY_SLOT','chosen slot is 3':'EMPTY_SLOT','POST LEVEL':'POST_SILENT',
- 'AMP TYPE = ENVELOPE':'AMP_0','AMP TYPE = VACTROL':'AMP_1','AMP TYPE = FOLLOWER':'AMP_2','AMP TYPE = COMPRESS':'AMP_3','AMP ENV source = OFF':'NO_SOURCE','AMP ENV source = ENV 1':'AMP_BY_ENV1','AMP LEVEL':'DRONES','DRY/WET':'DRY',
- 'TYPE = ADSR':'ADSR','TYPE = TIDAL':'TIDAL','TYPE is not':'NOT_STAGES','STAGES, KnobUse = USE_OFF':'BLOCK_OFF','STAGES, USE_CURVE':'K_CURVE','STAGES, USE_END':'K_END','STAGES, USE_LENGTH':'K_LENGTH','STAGES, USE_HELD':'K_HELD','STAGES, USE_GLIDE':'K_GLIDE','STAGES, USE_OTHER':'K_OTHER','STAGES, block = RAMP':'RAMP','STAGES, block = STEP':'STEP','STAGES, block = HOLD':'HOLD',
- 'SOURCE is on and':'PLUGS','SYNC is':'SYNCED','LFO 1 to 4':'IS_LFO','FX SEND':'NO_SEND','DENSITY is':'NO_GRAINS','SIZE is':'IS_DELAY','always':'ALWAYS','SOURCE is on here':'SOURCE_ON','EQ shows MASTER and':'EQ_OFF','EQ shows MASTER':'EQ_MASTER','EQ shows VOICE':'EQ_VOICE',
- 'FILL = 0':'FILL_ZERO','RHYTHM':'COIN','SEQ / MIDI = SEQ':'ONLY_STEPS','SEQ / MIDI = MIDI':'ONLY_KEYS','nothing is drawn':'NOTHING_RANDOM','RANDOM = 0':'RANDOM_ZERO','CLOCK = HOST and':'HOST_TEMPO','the part has':'NO_VOICES','the bar lies':'BAR_BEYOND','the step lies':'STEP_BEYOND','the step is a':'IS_ONCE','ARP MODE':'ARP_OFF_NOW',
+NAMES={'OSC A LEVEL = 0':'A_SILENT','OSC A plays DRUMS':'A_DRUMS','OSC B plays DRUMS':'B_DRUMS','OSC A plays CLEAN':'A_CLEAN','OSC B plays CLEAN':'B_CLEAN','OSC A plays RADIO':'A_RADIO','OSC A plays PIANO':'A_PIANO','OSC B plays PIANO':'B_PIANO','OSC A plays SHOAL':'A_SHOAL','OSC B plays SHOAL':'B_SHOAL','OSC B plays RADIO':'B_RADIO','OSC B LEVEL = 0':'B_SILENT','chosen slot is 1 ':'NO_SOURCE','chosen slot is 1 or 2':'NO_SOURCE','chosen slot is 2 or 3':'EMPTY_SLOT','chosen slot is 3':'EMPTY_SLOT','POST LEVEL':'POST_SILENT',
+ 'AMP TYPE = ENVELOPE':'AMP_0','AMP TYPE = VACTROL':'AMP_1','AMP TYPE = FOLLOWER':'AMP_2','AMP TYPE = COMPRESS':'AMP_3','the vactrol is amp':'LIGHT_BOTH','the vactrol filters':'LIGHT_FILTERS','AMP ENV source = OFF':'NO_SOURCE','AMP ENV source = ENV 1':'AMP_BY_ENV1','AMP LEVEL':'DRONES','DRY/WET':'DRY',
+ 'TYPE = ADSR':'ADSR','TYPE = TIDAL':'TIDAL','TYPE = SHAPES':'SHAPES','TYPE = TIDAL or SHAPES':'ONLY_SLIDERS','TYPE is not':'NOT_STAGES','MULTISTAGE, KnobUse = USE_OFF':'BLOCK_OFF','MULTISTAGE, USE_CURVE':'K_CURVE','MULTISTAGE, USE_END':'K_END','MULTISTAGE, USE_LENGTH':'K_LENGTH','MULTISTAGE, USE_HELD':'K_HELD','MULTISTAGE, USE_GLIDE':'K_GLIDE','MULTISTAGE, USE_OTHER':'K_OTHER','MULTISTAGE, block = RAMP':'RAMP','MULTISTAGE, block = STEP':'STEP','MULTISTAGE, block = HOLD':'HOLD',
+ 'SOURCE is on and':'PLUGS','SYNC is':'SYNCED','LFO 1 to 4':'IS_LFO','TYPE is S&H':'IS_SH','TYPE is ROAM':'IS_ROAM','TYPE is PENDULUM':'IS_PENDULUM','TYPE is FLURRY':'IS_FLURRY','TYPE is SPRING':'IS_SPRING','TYPE is MOON':'IS_MOON','FX SEND':'NO_SEND','DENSITY is':'NO_GRAINS','SIZE is':'IS_DELAY','always':'ALWAYS','EFFECTS TYPE = REVERB':'IS_ODDCOAST','EFFECTS TYPE = SPACE':'IS_SPACE','EFFECTS TYPE = SPRINGS':'IS_SPRINGS','EFFECTS TYPE = RECORD':'IS_RECORD','EFFECTS TYPE = JUNK':'IS_JUNK','EFFECTS TYPE = BENT':'IS_BENT','EFFECTS TYPE = TAPE':'IS_TAPE','EFFECTS TYPE = ECHO':'IS_ECHO','SOURCE is on here':'SOURCE_ON','EQ shows MASTER and':'EQ_OFF','EQ shows MASTER':'EQ_MASTER','EQ shows VOICE':'EQ_VOICE',
+ 'FILL = 0':'FILL_ZERO','RHYTHM':'COIN','SEQ / MIDI = SEQ':'ONLY_STEPS','SEQ / MIDI = MIDI':'ONLY_KEYS','nothing is drawn':'NOTHING_RANDOM','RANDOM = 0':'RANDOM_ZERO','CLOCK = HOST and':'HOST_TEMPO','the part has':'NO_VOICES','the bar lies':'BAR_BEYOND','the step lies':'STEP_BEYOND','SETUP is open':'PICKS_PART','the step is a':'IS_ONCE','ARP MODE':'ARP_OFF_NOW',
  'a step is held':'HELD','PATTERN is':'PATTERNS','MATRIX is':'LINES_SHOWN','the list of voices':'VOICES_SHOWN','the steps are':'STEPS_SHOWN','anything else':'ALWAYS','nothing is copied':'NO_COPY','CLOCK = HOST, there':'WAITS'}
 def code(c): k=max((n for n in NAMES if c.startswith(n)),key=len,default=None); assert k,c; return NAMES[k]
 q=lambda t:json.dumps(t,ensure_ascii=False) if t else 'nullptr'

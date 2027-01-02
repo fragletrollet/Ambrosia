@@ -17,7 +17,7 @@ static inline float Table(const float* t, float x) {   // odd curve, 0..1 of con
 
 void AnalogVoice::Init() {
   up_.Init(); up_post_.Init(); down_.Init();
-  gain_ = fold_ = 0; g_ = .1f; k_ = 1; lp_ = 1; bp_ = hp_ = 0; left_ = right_ = 0;
+  gain_ = fold_ = 0; g_ = .1f; k_ = 1; lp_ = 1; bp_ = hp_ = dry_ = 0; left_ = right_ = 0;
   s1_ = s2_ = ac_x_ = ac_y_ = shape_z_ = 0;
   first_ = true;
 }
@@ -27,7 +27,13 @@ inline float AnalogVoice::Shape(float x) const {
   return Table(kDry, x) + fold_ * Table(kFolded, x);
 }
 
+// Twice, so that without DRY MIX the compiler makes what it made before there was one, to the last bit.
 void AnalogVoice::Process(const ToAnalog& in, float* left, float* right) {
+  if (first_) dry_ = in.dry;
+  if (in.dry > 0 || dry_ > 0) Run<true>(in, left, right); else Run<false>(in, left, right);
+}
+
+template <bool mix> void AnalogVoice::Run(const ToAnalog& in, float* left, float* right) {
   float x0[kBlock], x1[kBlock], m0[kBlock], m1[kBlock];
   up_.Process(in.audio, x0, x1);
   up_post_.Process(in.post, m0, m1);
@@ -46,12 +52,14 @@ void AnalogVoice::Process(const ToAnalog& in, float* left, float* right) {
   const float n = 1.0f / kBlock;
   const float dg = (g - g_) * n, dk = (k - k_) * n, dgain = (gain - gain_) * n, dfold = (in.fold - fold_) * n;
   const float dl = (lp - lp_) * n, db = (bp - bp_) * n, dh = (hp - hp_) * n;
+  const float dd = mix ? (in.dry - dry_) * n : 0;
   const float d_left = (in.left - left_) * n, d_right = (in.right - right_) * n;
 
   float* even = down_.even();
   float* odd = down_.odd();
   for (int i = 0; i < kBlock; ++i) {
     gain_ += dgain; fold_ += dfold; g_ += dg; k_ += dk; lp_ += dl; bp_ += db; hp_ += dh;
+    if constexpr (mix) dry_ += dd;
     for (int o = 0; o < 2; ++o) {
       float x = Shape(o ? x1[i] : x0[i]);
       // Coupling capacitor, about 5 Hz.
@@ -64,10 +72,13 @@ void AnalogVoice::Process(const ToAnalog& in, float* left, float* right) {
       const float v2 = g_ * bnd; const float low = v2 + s2_; s2_ = low + v2;
       float f = lp_ * low + bp_ * bnd + hp_ * h;
       f = f > 10.2f ? 10.2f : f < -10.2f ? -10.2f : f;        // op-amp rails at 11.7 V supply
+      // DRY MIX: the input of the filter through the all-pass that the three outputs make, y - 2 k bnd. See core/dry_mix.h.
+      if constexpr (mix) { f += dry_ * (y - 2 * kk * bnd - f); f = f > 10.2f ? 10.2f : f < -10.2f ? -10.2f : f; }
       f *= o ? m1[i] : m0[i];
       (o ? odd : even)[i] = f;
     }
   }
+  if (mix) dry_ = in.dry;
   float y[kBlock];
   down_.Process(y);
   s1_ += 1e-15f;

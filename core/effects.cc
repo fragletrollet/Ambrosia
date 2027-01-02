@@ -9,13 +9,15 @@ static_assert(sizeof(beads::Item<beads::RESOLUTION_12_BIT, 2>) == 3 && sizeof(be
 
 namespace xxl {
 
-void Effects::Init() {
+void Effects::Init(bool empty) {
   uint8_t* b[3];
   for (int i = 0; i < 3; ++i) { memory_[i].assign(320 * 1024, 0); b[i] = memory_[i].data(); }
   reverb_.assign(32768, 0);
   processor_.Init(b, reverb_.data());
+  now_ = empty ? &wire_ : nullptr; leaving_ = 0;
   quality_ = -1; fade_ = 0; seed_ = false; locked_ = true; held_ = 0;
   Configure(0);
+  if (empty) fade_ = 0;
 }
 
 void Effects::Configure(int quality) {
@@ -31,7 +33,41 @@ void Effects::Configure(int quality) {
   fade_ = 480;
 }
 
+Effect* Effects::Pick(const float* p) {
+  const int type = int(p[FX_TYPE] + .5f);
+  if (type == FX_SPRINGS) return &springs_;
+  if (type == FX_WORN) return worn_.at(worn::Group(p));
+  if (type != FX_ODDCOAST) return nullptr;
+  switch (int(p[FX_PROGRAM] + .5f)) {
+    case FX_VOID: return spaces_.at(space::VOID);
+    case FX_FOSSIL: return spaces_.at(space::FOSSIL);
+    case FX_GONG: return spaces_.at(space::GONG);
+    case FX_VELVET: return halls_.at(lush::VELVET);
+    case FX_DAWN: return halls_.at(lush::DAWN);
+    case FX_UNDERTOW: return halls_.at(lush::UNDERTOW);
+    case FX_WILT: return halls_.at(lush::WILT);
+    case FX_MIST: return &mist_;
+    case FX_SILT: return &silt_;
+    case FX_EMPTY: return &wire_;
+    default: return &rewind_;
+  }
+}
+
 void Effects::Process(const float* p, int played, float* l, float* r, int size) {
+  Effect* const want = Pick(p);
+  if (want != now_ && !leaving_) leaving_ = 480;
+  if (now_) now_->Process(p, played, l, r, size); else Grains(p, played, l, r, size);
+  if (fade_) {
+    for (int k = 0; k < size && fade_; ++k, --fade_) { const float g = 1.0f - fade_ / 480.0f; l[k] *= g; r[k] *= g; }
+  }
+  if (!leaving_) return;
+  for (int k = 0; k < size; ++k) { if (leaving_) --leaving_; const float g = leaving_ / 480.0f; l[k] *= g; r[k] *= g; }
+  if (leaving_) return;
+  if (want) want->Reset(); else Init();              // each starts empty. Init also sets now_ and leaving_
+  now_ = want; fade_ = 480;
+}
+
+void Effects::Grains(const float* p, int played, float* l, float* r, int size) {
   const int quality = std::max(0, std::min(3, int(p[FX_QUALITY] + .5f)));
   if (quality != quality_) Configure(quality);
   in_.Push(l, r, size);
@@ -73,9 +109,6 @@ void Effects::Process(const float* p, int played, float* l, float* r, int size) 
   const int got = out_.Pull(l, r, size);
   std::fill(l + got, l + size, 0.0f);
   std::fill(r + got, r + size, 0.0f);
-  if (fade_) {
-    for (int k = 0; k < size && fade_; ++k, --fade_) { const float g = 1.0f - fade_ / 480.0f; l[k] *= g; r[k] *= g; }
-  }
 }
 
 }  // namespace xxl

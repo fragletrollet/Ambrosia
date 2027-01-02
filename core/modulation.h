@@ -1,6 +1,7 @@
 // Envelopes and modulators of a voice. Apart from the rest, so that the display can draw them with the same code.
 #pragma once
 #include "core/params.h"
+#include "core/shapes.h"
 #include "stages/segment_generator.h"
 #include "tides2/poly_slope_generator.h"
 
@@ -23,15 +24,18 @@ class AdsrEnvelope {
 // One of the three envelopes, in any of its types. p = its ENVx_TYPE parameter.
 class Envelope {
  public:
-  void Init() { adsr_.Init(); tidal_.Init(); stages_.Init(); Restart(); }
-  void Restart() { adsr_.Init(); config_ = type_ = segment_ = -1; }
+  // seed: what VARY draws from
+  void Init(uint32_t seed = 0) { adsr_.Init(); tidal_.Init(); stages_.Init(); shape_.Init(seed); Restart(); }
+  void Restart() { adsr_.Init(); shape_.Restart(); config_ = type_ = segment_ = -1; }
   // Once per block. n = samples of 31.25 kHz in this block. All times are divided by speed: 1, except for drawing.
   float Process(const float* p, bool rising, bool gate, bool falling, int n, float speed);
+  bool running() const { return type_ == ENV_SHAPES && shape_.running(); }      // silent now, but there is more to come
   int segment() const { return segment_; }       // the one at work, -1 = none or not known
  private:
   AdsrEnvelope adsr_;
   tides::PolySlopeGenerator tidal_;
   stages::SegmentGenerator stages_;
+  ShapeEnvelope shape_;
   int config_, type_, segment_;
 };
 

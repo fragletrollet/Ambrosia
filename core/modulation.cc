@@ -117,6 +117,10 @@ float Envelope::Process(const float* p, bool rising, bool gate, bool falling, in
     stages_.Process(g, o, n);
     v = o[n - 1].value;
     segment_ = count == 1 ? 0 : o[n - 1].segment < count ? int(o[n - 1].segment) : -1;
+  } else if (type == ENV_SHAPES) {
+    if (changed) shape_.Restart();
+    v = shape_.Process(t, rising || (changed && gate), gate, speed);
+    segment_ = -1;
   } else {
     if (changed) tidal_.Init();
     const float mode = t[5 * P_NEXT];

@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "core/modulation.h"
+#include "core/motion.h"
 
 namespace xxl {
 
@@ -84,6 +85,9 @@ void DrawEnvelope(const float* p, int height, Curve* c, float* window) {
     waits = to >= 0 && to < n - 1;
     if (steps) { on += off; off = 0; waits = false; }
     if (!waits && !steps && from >= 0 && from == to && Type(p, to) == HOLD) waits = true;
+  } else if (type == ENV_SHAPES) {
+    const float time = ShapeSeconds(t[0]), up = ShapeKeyUp(t); const int hold = ShapeHold(t[15]);
+    if (hold == HOLD_KEY) { on = time * up; off = time * (1 - up); } else { on = hold == HOLD_ONCE ? time : 2 * time; waits = false; }
   } else {
     const float time = EnvSeconds(t[0]), mode = t[15];
     if (mode < .33f) { on = time * t[3]; off = time * (1 - t[3]); }
@@ -97,6 +101,9 @@ void DrawEnvelope(const float* p, int height, Curve* c, float* window) {
   const int key_up = waits ? int((on + plateau) * kControlRate / speed) : int(want) + 1, pause = int(plateau * kControlRate / speed);
 
   Envelope e; e.Init();
+  float plain[kEnvStride]; std::copy(p, p + kEnvStride, plain);
+  if (type == ENV_SHAPES) plain[13] = 0;      // without what VARY draws
+  p = plain;
   Plot plot(c, height, int(want), 0, 1);
   c->seconds = seconds;
   float slow = 0; int in_step = 0, before = -1;
@@ -115,7 +122,19 @@ void DrawEnvelope(const float* p, int height, Curve* c, float* window) {
   }
 }
 
-void DrawModulator(const float* p, float tempo, int height, Curve* c, float* window) {
+// As many cycles as it takes to see what it does, and the same ones while a knob turns.
+static void DrawMotion(const float* p, float hz, int height, Curve* c, float* window, int motion, bool hears) {
+  static const float many[kNumMotions] = { 1, 16, 10, 10, 5, 4, 30 }, once[kNumMotions] = { 1, 1.5f, 1.5f, 10, 1.2f, 4, 3 };
+  const bool cycle = p[MOD1_CYCLE - MOD1_RATE] > .5f; const int ticks = 16 * Curve::WIDTH;
+  const float cycles = (cycle ? many : once)[motion], by = cycles * kControlRate / ticks;
+  Motion m; m.Init(3);
+  Plot plot(c, height, ticks, motion == MOTION_FLURRY ? 0 : -1, 1);
+  for (int i = 0; i < ticks; ++i) { const float heard = .9f * sinf(18.85f * i / ticks); plot.Add(m.Process(motion, p, by, nullptr, false, i == 0, hears ? &heard : nullptr), -1); }
+  c->seconds = *window = cycles / hz;
+}
+
+void DrawModulator(const float* p, float tempo, int height, Curve* c, float* window, int motion, bool hears) {
+  if (motion > 0 && motion < kNumMotions) { DrawMotion(p, MotionHz(motion, p, tempo), height, c, window, motion, hears); return; }
   const bool cycle = p[MOD1_CYCLE - MOD1_RATE] > .5f;
   const int ticks = 8 * Curve::WIDTH;
   // One cycle at least, and twenty at most: the waves come closer together as RATE goes up.

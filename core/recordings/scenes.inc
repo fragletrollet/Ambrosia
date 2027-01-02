@@ -1,0 +1,13 @@
+// Made by tools/scenes.py: names, and lengths in samples. Where they come from: licenses/RECORDINGS.md
+{ "FOUR CELLOS", 2076000, PACKED(54) },
+{ "SEA ORGAN", 2100000, PACKED(55) },
+{ "PINE TREE", 2167200, PACKED(56) },
+{ "HORN", 1572000, PACKED(57) },
+{ "WAVES", 2148000, PACKED(58) },
+{ "SURF", 2148000, PACKED(59) },
+{ "BIRDS", 2148000, PACKED(60) },
+{ "LEAVES", 2100000, PACKED(61) },
+{ "ROOF", 2100000, PACKED(62) },
+{ "TREES", 2148000, PACKED(63) },
+{ "FIRE", 2100000, PACKED(64) },
+{ "BROOK", 2148000, PACKED(65) },

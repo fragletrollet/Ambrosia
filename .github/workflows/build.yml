@@ -17,22 +17,25 @@ jobs:
         run: |
           for f in build/mac/bin/Ambrosia.vst3/Contents/MacOS/Ambrosia build/mac/bin/Ambrosia.component/Contents/MacOS/Ambrosia; do
             lipo "$f" -verify_arch arm64 x86_64; otool -l "$f" | grep -m1 minos; done
+          for f in Ambrosia.vst3 Ambrosia.component Ambrosia.app; do cmp build/mac/recordings.bin build/mac/bin/$f/Contents/Resources/recordings.bin; codesign --verify --deep build/mac/bin/$f; done; du -sh build/mac/bin/*
       - name: Sound engine tests
         run: |
-          cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release -DEURORACK="$PWD/deps/eurorack"
+          cmake -S test -B build/test -DXXL_RECORDINGS_FILE=ON -DCMAKE_BUILD_TYPE=Release -DEURORACK="$PWD/deps/eurorack"
           cmake --build build/test -j 4
-          XXL_PRESETS="$RUNNER_TEMP/presets" build/test/presets; build/test/seq; build/test/matrix; build/test/chain; build/test/render | tail -5; build/test/fuzz 1 1500; build/test/fuzz 2 1500
+          XXL_PRESETS="$RUNNER_TEMP/presets" build/test/presets; build/test/seq; build/test/matrix; build/test/switch; build/test/chain; build/test/effects; build/test/models; build/test/vactrol; build/test/body; build/test/shoal; XXL_PRESETS="$RUNNER_TEMP/radio" build/test/radio; build/test/render | tail -5; build/test/fuzz 1 1500; build/test/fuzz 2 1500
       - name: Pack
         run: |
           mkdir pack; cp -R build/mac/bin/* pack/; cp -R LICENSE LOGO.md licenses pack/; cp GUIDE.md pack/README.md
           ditto -c -k pack Ambrosia-mac.zip
+          v=$(sed -n 's/^project(Ambrosia VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); installer/mac/build.sh pack "$v" Ambrosia-mac-installer.pkg
       - uses: actions/upload-artifact@v4
-        with: { name: mac, path: Ambrosia-mac.zip }
+        with: { name: mac, path: "Ambrosia-mac*" }
       - name: Plugin tests
         run: |
           curl -sSfL -o pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_macOS.zip; unzip -q pv.zip
           mkdir -p ~/Library/Audio/Plug-Ins/Components; cp -R build/mac/bin/Ambrosia.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
+          (sleep 150; sample pluginval 2 -mayDie | head -400) &
           pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 300000 --validate build/mac/bin/Ambrosia.vst3
           auval -v aumu XxlS XxlD
   windows:
@@ -76,7 +79,13 @@ jobs:
         with: { path: got }
       - run: |
           v=$(sed -n 's/^project(Ambrosia VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt); test -n "$v"
-          mv got/mac/Ambrosia-mac.zip Ambrosia-$v-mac.zip
+          mv got/mac/Ambrosia-mac.zip Ambrosia-$v-mac.zip; mv got/mac/Ambrosia-mac-installer.pkg Ambrosia-$v-mac-installer.pkg
           (cd got/windows && zip -qr ../../Ambrosia-$v-windows.zip .)
-          gh release view v$v > /dev/null 2>&1 || gh release create v$v --prerelease --target "$GITHUB_SHA" --title "Ambrosia $v" --notes "See README.md in the zip file for how to install. Not signed."
-          gh release upload v$v Ambrosia-$v-*.zip --clobber
+          tools/source-zip.sh "$v"
+          { cat .github/release-notes.md; printf '\n## SHA-256\n\n'; sha256sum Ambrosia-$v-* | sed 's/^\([0-9a-f]*\)  \(.*\)$/- `\2`: `\1`/'; } > notes.md
+          # First a draft, so that nothing is public before all files are there. GitHub sometimes answers with a server error: try a few times.
+          for n in 1 2 3 4; do
+            if { gh release view v$v > /dev/null 2>&1 || gh release create v$v --draft --target "$GITHUB_SHA" --title "Ambrosia $v" --notes-file notes.md; } && gh release upload v$v Ambrosia-$v-* --clobber && gh release edit v$v --draft=false --notes-file notes.md; then exit 0; fi
+            sleep $((n * 20))
+          done
+          exit 1

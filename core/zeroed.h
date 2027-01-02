@@ -11,7 +11,8 @@ namespace xxl {
 template <class T> class Zeroed {
  public:
   explicit Zeroed(int count = 1) : count_(count), p_(static_cast<T*>(calloc(count, sizeof(T)))) {
-    static_assert(alignof(T) <= alignof(std::max_align_t), "calloc is not enough");
+    // every 64-bit system here gives memory on a 16-byte border, also where max_align_t is 8 (Mac with M1 and later)
+    static_assert(sizeof(void*) == 8 && alignof(T) <= 16, "calloc is not enough");
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
     if (!p_) throw std::bad_alloc();
 #else

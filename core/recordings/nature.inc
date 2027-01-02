@@ -1,0 +1,11 @@
+// Made by tools/nature.py: names, and lengths in samples. Where they come from: licenses/RECORDINGS.md
+{ "OWL", 1831200, PACKED(44) },
+{ "WIND HARP", 2244000, PACKED(45) },
+{ "RAIN", 2148000, PACKED(46) },
+{ "NIGHTINGALE", 2148000, PACKED(47) },
+{ "WIND", 2196000, PACKED(48) },
+{ "THUNDER", 2172000, PACKED(49) },
+{ "BOWL", 2196000, PACKED(50) },
+{ "BELLS", 1744800, PACKED(51) },
+{ "SCANNER", 1596000, PACKED(52) },
+{ "AURORA", 1716000, PACKED(53) },

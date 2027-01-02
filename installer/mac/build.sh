@@ -1,32 +1,14 @@
 #!/bin/sh
 # Makes the double-click installer. Usage: build.sh FOLDER VERSION OUTPUT.pkg
-# FOLDER holds Ambrosia.vst3, Ambrosia.component and the program Ambrosia, as in the zip.
+# FOLDER holds Ambrosia.vst3, Ambrosia.component and Ambrosia.app, as in the zip.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); from=$(cd "$1" && pwd); version=$2; out=$3
-work=$(mktemp -d); mkdir -p "$work/vst3" "$work/au" "$work/app/Ambrosia.app/Contents/MacOS" "$work/pkg" "$work/text"
+work=$(mktemp -d); mkdir -p "$work/vst3" "$work/au" "$work/app" "$work/pkg" "$work/text"
 ditto "$from/Ambrosia.vst3" "$work/vst3/Ambrosia.vst3"
 ditto "$from/Ambrosia.component" "$work/au/Ambrosia.component"
-# The program as a real app, so that no Terminal window opens beside it.
 app="$work/app/Ambrosia.app"
-cp "$from/Ambrosia" "$app/Contents/MacOS/Ambrosia"
-cat > "$app/Contents/Info.plist" <<X
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Ambrosia</string>
-  <key>CFBundleExecutable</key><string>Ambrosia</string>
-  <key>CFBundleIdentifier</key><string>unknowncause.ambrosia.app</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>$version</string>
-  <key>CFBundleVersion</key><string>$version</string>
-  <key>LSMinimumSystemVersion</key><string>11.0</string>
-  <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>Ambrosia only plays sound. It does not record.</string>
-</dict></plist>
-X
+ditto "$from/Ambrosia.app" "$app"
 xattr -cr "$work/vst3" "$work/au" "$work/app"
-codesign --force --deep -s - "$app"
 for f in "$work/vst3/Ambrosia.vst3" "$work/au/Ambrosia.component" "$app"; do codesign --verify --deep --strict "$f"; done
 # macOS keeps a list of the Audio Units. This makes it look again, otherwise the new one only shows up after a restart.
 mkdir -p "$work/scripts-au"

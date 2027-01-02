@@ -17,7 +17,7 @@ struct Curve {
 // window: the seconds from edge to edge. It stands still while a knob turns, so that faster looks faster, and goes one step
 // along only when the curve leaves the picture or gets too small in it. Give back what it was; 0 = choose one that fits.
 void DrawEnvelope(const float* p, int height, Curve* c, float* window);      // p = ENVx_TYPE parameter of the envelope
-void DrawModulator(const float* p, float tempo, int height, Curve* c, float* window);      // p = MODx_RATE
+void DrawModulator(const float* p, float tempo, int height, Curve* c, float* window, int motion = 0, bool hears = false);      // p = MODx_RATE. hears: a source, for which a slow sine stands here
 
 const char* WaveName(const float* p);      // the nearest wave with a common name, p = MODx_RATE
 

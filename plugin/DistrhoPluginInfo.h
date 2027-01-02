@@ -20,4 +20,4 @@
 #define DISTRHO_UI_USE_NANOVG        1
 #define DISTRHO_UI_USER_RESIZABLE    1
 #define DISTRHO_UI_DEFAULT_WIDTH     1328
-#define DISTRHO_UI_DEFAULT_HEIGHT    573
+#define DISTRHO_UI_DEFAULT_HEIGHT    602      /* the panel and the strip above it */

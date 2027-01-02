@@ -12,10 +12,11 @@ class AnalogVoice {
   void Init();
   void Process(const ToAnalog& in, float* left, float* right);   // adds nothing, writes kBlock samples
  private:
+  template <bool mix> void Run(const ToAnalog& in, float* left, float* right);
   float Shape(float x) const;
   Upsampler up_, up_post_;
   Downsampler down_;
-  float gain_, fold_, g_, k_, lp_, bp_, hp_, left_, right_;
+  float gain_, fold_, g_, k_, lp_, bp_, hp_, dry_, left_, right_;
   float s1_, s2_, ac_x_, ac_y_, shape_z_;
   bool first_;
 };

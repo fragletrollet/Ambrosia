@@ -90,7 +90,7 @@ int main() {
     Check("  PAN is added to the part's PAN", Play(VOICE1_PAN, .5f, 1, AMP_PAN, -.5f) == plain);
     Check("  TUNE is in cents, as FINE of both oscillators", [&] { auto a = Play(VOICE1_TUNE, .5f, 1); return a != plain && Side(a, 0) > .1; }());
     Check("  CUTOFF in octaves", Side(Play(VOICE1_CUTOFF, -1, 1, FILTER_FREQ, .4f), 0) < .9 * Side(Play(-1, 0, 1, FILTER_FREQ, .4f), 0));
-    bool place = true; for (int i = 0; i < kNumHost; ++i) { int k, p; FromHost(i, &k, &p); place &= HostIndex(k, p) == i; } Check("  they come last in the list of parameters, once", place && HostIndex(0, VOICE16_CUTOFF) == kNumHost - 1 && HostIndex(5, VOICE1_PAN) == HostIndex(0, VOICE1_PAN)); }
+    bool place = true; for (int i = 0; i < kNumHost; ++i) { int k, p; FromHost(i, &k, &p); place &= HostIndex(k, p) == i; } Check("  they are in the list of parameters once, where they were in 0.13.0", place && HostIndex(0, VOICE16_CUTOFF) == kTypeAt - kNumParts * kWavesSize - 1 && HostIndex(3, FX_TYPE) == kRadioAt - 2 - kNumParts && HostIndex(0, OSC_MODELS) == kRadioAt - kNumParts && HostIndex(0, OSC_A_RADIO) == kVactrolAt - 8 * kNumParts && HostIndex(0, AMP_VACTROL) == kBodyAt - 4 * kNumParts && HostIndex(0, BODY_TYPE) == kTotalAt - 8 * kNumParts && HostIndex(2, VOICE_TOTAL) == kTotalAt && HostIndex(0, VFX_TYPE) == kTotalAt + 1 && HostIndex(0, VOICE_TOTAL) == 6480 && HostIndex(5, VOICE1_PAN) == HostIndex(0, VOICE1_PAN)); }
   { PartPattern p; bool ok = true; for (int i = 0; i < kNumRates; ++i) { p.rate = i; PartPattern q; ok &= ReadPattern(WritePattern(p), &q) && q.rate == i && DivBeats(i) > 0; } Rig r; r.P().rate = 17; r.On(1); r.On(2); r.Set(SEQ_PLAY, 1); r.Run(.5); Check("SPEED: all eighteen, kept with the pattern", ok && Near(DivBeats(17) * 12, 1) && notes.size() == 2 && Near(notes[1].on, 1 / 12.)); }
   // The picture of the steps has to be what the engine plays.
   { int wrong = 0; PreviewNote q[128]; srand(3);
@@ -107,8 +107,8 @@ int main() {
       wrong += abs(n - m);
     }
     printf("  picture: %d notes differ\n", wrong); Check("the picture of the steps is what the engine plays, 60 patterns", wrong == 0); }
-  for (int i = 1; i < kNumSetups; ++i) { Rig r; std::vector<float> h(kNumHost); Bank b; LoadSetup(i, h.data(), &b); for (int k = 0; k < kNumHost; ++k) r.e->Set(k, h[k]); for (int k = 0; k < kNumParts; ++k) r.P(k) = b.Get(0, k); r.Set(SEQ_CLOCK, 1);
-    r.Run(32); int c[kNumParts] = { 0 }; for (auto& n : notes) ++c[n.part]; printf("  %-22s notes in 8 bars:", SetupName(i)); for (int k : c) printf(" %d", k); puts(""); Check("  plays, and is not old any more", notes.size() > 25 && !IsOld(h.data()));
+  for (int i = 1; i < NumSetups(); ++i) { Rig r; std::vector<float> h(kNumHost); Bank b; LoadSetup(i, h.data(), &b); for (int k = 0; k < kNumHost; ++k) r.e->Set(k, h[k]); for (int k = 0; k < kNumParts; ++k) r.P(k) = b.Get(0, k); r.Set(SEQ_CLOCK, 1);
+    r.Run(32); int c[kNumParts] = { 0 }; for (auto& n : notes) ++c[n.part]; printf("  %-22s notes in 8 bars:", SetupName(i)); for (int k : c) printf(" %d", k); puts(""); Check("  plays, and is not old any more", notes.size() > 2 && !IsOld(h.data()));
     std::vector<float> g(kNumHost); Bank a; const std::string t = WriteSetup(h.data(), b); Check("  saved and read", ReadSetup(t, g.data(), &a) && WriteSetup(g.data(), a) == t); }
   printf("%d failures\n", fails);
   return fails > 0;

@@ -1,3 +1,4 @@
+#include <cstdint>
 #if defined(_WIN32)
 #include <windows.h>
 #elif defined(__APPLE__)
@@ -19,5 +20,15 @@ bool ScreenSize(double* w, double* h) {
   return true;
 #else
   return false;
+#endif
+}
+
+// The keys go to the music program again, which owns the window around the plugin's. Elsewhere than on Windows the click of the user does this.
+void GiveBackFocus(unsigned long long window) {
+#if defined(_WIN32)
+  const HWND w = reinterpret_cast<HWND>(static_cast<uintptr_t>(window));
+  if (GetFocus() == w && GetParent(w)) SetFocus(GetParent(w));
+#else
+  (void)window;
 #endif
 }
